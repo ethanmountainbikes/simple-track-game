@@ -4,10 +4,15 @@ import { EMPTY, Input } from './game/input.ts'
 import { Meet } from './game/meet.ts'
 import { Ui } from './game/ui.ts'
 import type { EventId } from './game/events.ts'
+import type { Hair } from './game/looks.ts'
 
 const canvasEl = document.querySelector<HTMLCanvasElement>('#view')
 const jump = document.querySelector<HTMLButtonElement>('#jump')
-if (!canvasEl || !jump) throw new Error('Simple Track Game is missing its page structure.')
+const arrowLeft = document.querySelector<HTMLButtonElement>('#arrow-left')
+const arrowRight = document.querySelector<HTMLButtonElement>('#arrow-right')
+if (!canvasEl || !jump || !arrowLeft || !arrowRight) {
+  throw new Error('Simple Track Game is missing its page structure.')
+}
 const canvas: HTMLCanvasElement = canvasEl
 
 const context = canvas.getContext('2d')
@@ -16,7 +21,7 @@ const ctx: CanvasRenderingContext2D = context
 
 const meet = new Meet()
 const input = new Input()
-input.attach(canvas, jump)
+input.attach(canvas, jump, arrowLeft, arrowRight)
 
 let current: EventId = 'sprint100'
 const ui = new Ui({
@@ -31,9 +36,14 @@ const ui = new Ui({
     audio.unlock()
     ui.setMuted(audio.toggle())
   },
+  look: (index: number, hair: Hair | null) => {
+    meet.setLook(index, hair)
+  },
 })
 
 const audio = new AudioBus(ui.save.muted)
+meet.setLook(ui.save.look, ui.save.hair)
+meet.start('sprint100', { attract: true })
 
 function start(id: EventId) {
   current = id

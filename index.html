@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-    <meta name="theme-color" content="#c6533e" />
+    <meta name="theme-color" content="#e25b2a" />
     <meta
       name="description"
-      content="Simple Track Game is a small side-view athletics meet. Time your strides, clear the hurdles, and jump the board."
+      content="Simple Track Game is a browser athletics meet. Stride with the arrow keys, clear the hurdles, and jump the board."
     />
     <title>Simple Track Game</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
@@ -17,14 +17,16 @@
       <canvas id="view" aria-hidden="true"></canvas>
 
       <header id="top" hidden>
-        <div class="top-copy">
-          <p id="event-name">100m</p>
-          <p id="event-detail"></p>
-        </div>
-        <p id="clock">0.00</p>
-        <button id="back" type="button">Back</button>
+        <button id="exit" type="button" aria-label="Exit">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18" /></svg>
+        </button>
+        <p id="speed" class="pill dark">0.0 <span>KM/H</span></p>
+        <p id="clock" class="pill">0.00 s</p>
+        <p class="pill target"><span id="level">LVL 1</span><span id="target">14.20 s</span></p>
+        <button id="restart" type="button">Restart</button>
       </header>
 
+      <p id="place" hidden>1st</p>
       <p id="banner" hidden data-kind=""></p>
 
       <footer id="hud" hidden>
@@ -41,34 +43,51 @@
             <span>Balance</span>
             <span class="lane balance-lane"><span id="balance-fill"></span></span>
           </label>
-          <p id="speed">0.0 m/s</p>
         </div>
-        <p id="hint"></p>
       </footer>
 
-      <button id="jump" type="button" hidden>Jump</button>
-      <button id="mute" type="button" aria-pressed="false">Sound on</button>
+      <button id="arrow-left" class="arrow" type="button" hidden aria-label="Left arrow">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M42 12 L16 32 L42 52" /></svg>
+      </button>
+      <button id="arrow-right" class="arrow" type="button" hidden aria-label="Right arrow">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M22 12 L48 32 L22 52" /></svg>
+      </button>
+      <button id="jump" type="button" hidden aria-label="Up arrow, jump">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M12 42 L32 16 L52 42" /></svg>
+      </button>
+      <button id="mute" type="button" aria-pressed="false" aria-label="Sound">Sound</button>
 
       <div id="overlay">
-        <section id="menu" class="card">
-          <p class="eyebrow">Athletics meet</p>
-          <h1>Simple Track Game</h1>
-          <p class="lede">Pick an event. Alternate your steps. Stay on your feet.</p>
-          <div id="events"></div>
-          <p class="note">Best marks stay in this browser.</p>
-          <button id="how" type="button" class="text-btn">How to play</button>
+        <section id="menu" class="meet-menu">
+          <p class="wordmark">Simple Track Game</p>
+          <div class="picker">
+            <button id="look-prev" type="button" aria-label="Previous kit">
+              <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M42 12 L16 32 L42 52" /></svg>
+            </button>
+            <div class="look-card">
+              <p id="look-name">Navy crop</p>
+              <button id="look-tune" type="button">Hair</button>
+            </div>
+            <button id="look-next" type="button" aria-label="Next kit">
+              <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M22 12 L48 32 L22 52" /></svg>
+            </button>
+          </div>
+          <div class="event-stack">
+            <div id="events"></div>
+            <button id="how" type="button" class="text-btn">How to play</button>
+          </div>
         </section>
 
         <section id="howto" class="card" hidden>
           <h2>How to play</h2>
-          <p>The runner is a ragdoll. A steady rhythm makes them fast. Mistimed steps knock them off balance, and enough of those become a faceplant.</p>
-          <h3>Strides</h3>
-          <p>Alternate <kbd>A</kbd> and <kbd>D</kbd>, or the left and right arrow keys. On a touch screen, tap the left half of the screen, then the right half.</p>
-          <p>Watch the rhythm bar. Tap as the marker reaches the bright band. Speed up and the steps come faster, with a narrower band. Two taps on the same side, or a rushed tap, and the runner stumbles. Keep alternating to stand back up.</p>
+          <p>The runner is a ragdoll. Arrow keys time the strides. A steady rhythm makes them fast. Mistimed steps knock them off balance, and enough of those become a faceplant.</p>
+          <h3>Arrow keys</h3>
+          <p>Press <kbd>←</kbd> then <kbd>→</kbd>. On a touch screen, tap the left arrow, then the right arrow. The left and right halves of the screen do the same thing. <kbd>A</kbd> and <kbd>D</kbd> also stride.</p>
+          <p>Watch the rhythm bar. Press as the marker reaches the bright band. Speed up and the steps come faster, with a narrower band. Two presses on the same side, or a rushed press, and the runner stumbles. Keep alternating to stand back up.</p>
           <h3>The gun</h3>
-          <p>100m and the hurdles use “On your marks” and “Set”. Move during “Set” and it is a false start. A slow first step only costs time.</p>
+          <p>The running events use “On your marks” and “Set”. Move during “Set” and it is a false start. A slow first step only costs time.</p>
           <h3>Jump</h3>
-          <p><kbd>Space</kbd>, <kbd>W</kbd>, <kbd>Up</kbd>, or the Jump button.</p>
+          <p><kbd>↑</kbd>, <kbd>Space</kbd>, or the up-arrow button.</p>
           <p>Hurdles: leave the ground a stride or two before the barrier. Clip one and both of you go down.</p>
           <p>Long jump: jump before the takeoff line. Cross it first and the attempt is a foul. Distance is measured from the board to the landing.</p>
           <button id="how-close" type="button">Got it</button>

@@ -7,6 +7,10 @@ export type Intent = {
 
 const EMPTY: Intent = { stride: null, jump: false }
 
+/**
+ * Arrow keys are the controls. Left and right stride, up jumps.
+ * A/D, the on-screen arrows, and tapping either half of the screen do the same stride.
+ */
 export class Input {
   private queue: Intent[] = []
   private jump = false
@@ -15,20 +19,25 @@ export class Input {
   private mute = false
   private bound = false
 
-  attach(canvas: HTMLCanvasElement, jumpButton: HTMLButtonElement) {
+  attach(
+    canvas: HTMLCanvasElement,
+    jumpButton: HTMLButtonElement,
+    leftArrow: HTMLButtonElement,
+    rightArrow: HTMLButtonElement,
+  ) {
     if (this.bound) return
     this.bound = true
 
     window.addEventListener('keydown', (event) => {
       if (event.repeat) return
       const key = event.key
-      if (key === 'a' || key === 'A' || key === 'ArrowLeft') {
+      if (key === 'ArrowLeft' || key === 'a' || key === 'A') {
         event.preventDefault()
         this.queue.push({ stride: 'left', jump: false })
-      } else if (key === 'd' || key === 'D' || key === 'ArrowRight') {
+      } else if (key === 'ArrowRight' || key === 'd' || key === 'D') {
         event.preventDefault()
         this.queue.push({ stride: 'right', jump: false })
-      } else if (key === ' ' || key === 'w' || key === 'W' || key === 'ArrowUp') {
+      } else if (key === 'ArrowUp' || key === ' ' || key === 'w' || key === 'W') {
         event.preventDefault()
         this.jump = true
       } else if (key === 'Escape') {
@@ -40,6 +49,15 @@ export class Input {
       }
       if (this.queue.length > 4) this.queue.splice(0, this.queue.length - 4)
     })
+
+    const stride = (side: Side) => (event: PointerEvent) => {
+      if (event.button !== 0) return
+      event.preventDefault()
+      event.stopPropagation()
+      this.queue.push({ stride: side, jump: false })
+    }
+    leftArrow.addEventListener('pointerdown', stride('left'))
+    rightArrow.addEventListener('pointerdown', stride('right'))
 
     canvas.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return

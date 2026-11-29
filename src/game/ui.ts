@@ -1,4 +1,5 @@
-import { EVENTS, type EventId } from './events.ts'
+import { EVENTS, RACE_DAY, type EventId, type MenuId } from './events.ts'
+import { LOOKS, nextHair, resolveLook, type Hair } from './looks.ts'
 import type { Meet } from './meet.ts'
 import { tune } from './tune.ts'
 import { bestFor, loadSave, writeSave, type Save } from './storage.ts'
@@ -8,6 +9,7 @@ export type UiHandlers = {
   again: () => void
   menu: () => void
   mute: () => void
+  look: (index: number, hair: Hair | null) => void
 }
 
 export class Ui {
@@ -15,6 +17,10 @@ export class Ui {
   private events = new Map<EventId, HTMLElement>()
   private sawResult = false
   private handlers: UiHandlers
+  private series: EventId[] | null = null
+  private seriesIndex = 0
+  private seriesNotes: string[] = []
+  private seriesScores: number[] = []
 
   constructor(handlers: UiHandlers) {
     this.handlers = handlers
@@ -22,6 +28,7 @@ export class Ui {
     this.buildEvents()
     this.bind()
     this.renderRecords()
+    this.renderLook()
     this.setMuted(this.save.muted)
     const how = document.querySelector<HTMLElement>('#howto')
     const menu = document.querySelector<HTMLElement>('#menu')
@@ -36,33 +43,48 @@ export class Ui {
     if (meet.phase !== 'menu' && meet.phase !== 'done') this.hideCards()
     const top = document.querySelector<HTMLElement>('#top')
     const hud = document.querySelector<HTMLElement>('#hud')
-    const back = document.querySelector<HTMLButtonElement>('#back')
-    const jump = document.querySelector<HTMLButtonElement>('#jump')
-    const banner = document.querySelector<HTMLElement>('#banner')
+    const arrows = meet.phase !== 'menu' && meet.phase !== 'done'
+    for (const id of ['#arrow-left', '#arrow-right']) {
+      const node = document.querySelector<HTMLElement>(id)
+      if (node) node.hidden = !arrows
+    }
     if (top) top.hidden = meet.phase === 'menu'
     if (hud) hud.hidden = !racing && meet.phase !== 'finishing'
-    if (back) back.hidden = meet.phase === 'menu'
-    if (jump) jump.hidden = !meet.event.needsJump || meet.phase === 'menu' || meet.phase === 'done'
+    const jump = document.querySelector<HTMLButtonElement>('#jump')
+    if (jump) jump.hidden = !meet.event.needsJump || !arrows
 
-    const name = document.querySelector('#event-name')
-    const detail = document.querySelector('#event-detail')
+    const place = document.querySelector<HTMLElement>('#place')
+    if (place) {
+      place.textContent = meet.placeLabel
+      place.hidden = meet.placeLabel === '' || meet.phase === 'menu'
+    }
     const clock = document.querySelector('#clock')
-    if (name) name.textContent = meet.event.name
-    if (detail) detail.textContent = meet.progressLabel
-    if (clock) clock.textContent = this.clockText(meet)
+    if (clock) {
+      const meters =
+        meet.event.kind === 'distance' &&
+        (meet.phase === 'finishing' || meet.phase === 'done') &&
+        !meet.fouled &&
+        !meet.noMark
+      clock.textContent = meters ? `${this.clockText(meet)} m` : `${this.clockText(meet)} s`
+    }
+    const speed = document.querySelector('#speed')
+    if (speed) {
+      const kmh = (meet.speed * 3.6).toFixed(1)
+      speed.innerHTML = `${kmh} <span>KM/H</span>`
+    }
+    const level = document.querySelector('#level')
+    if (level) level.textContent = this.levelText()
+    const target = document.querySelector('#target')
+    if (target) {
+      target.textContent =
+        meet.event.kind === 'distance' ? `${meet.event.target.toFixed(2)} m` : `${meet.event.target.toFixed(2)} s`
+    }
 
     this.syncRhythm(meet)
     const form = document.querySelector('#form')
     if (form) form.textContent = meet.formLabel
-    const speed = document.querySelector('#speed')
-    if (speed) speed.textContent = `${meet.speed.toFixed(1)} m/s`
-    const hint = document.querySelector('#hint')
-    if (hint) {
-      hint.textContent = meet.event.needsJump
-        ? 'Alternate A and D. Jump with Space, or the Jump button.'
-        : 'Alternate A and D, or the two halves of the screen.'
-    }
 
+    const banner = document.querySelector<HTMLElement>('#banner')
     if (banner) {
       const show = meet.bannerKind !== '' && meet.message !== '' && meet.phase !== 'done'
       banner.hidden = !show
@@ -83,28 +105,38 @@ export class Ui {
     const button = document.querySelector<HTMLButtonElement>('#mute')
     if (!button) return
     button.setAttribute('aria-pressed', muted ? 'true' : 'false')
-    button.textContent = muted ? 'Sound off' : 'Sound on'
+    button.textContent = muted ? 'Off' : 'Sound'
   }
 
   showMenu() {
+    this.series = null
     this.showOnly('menu')
     this.renderRecords()
+    this.renderLook()
   }
 
   private clockText(meet: Meet) {
     if (meet.event.kind === 'distance') {
       if ((meet.phase === 'finishing' || meet.phase === 'done') && !meet.fouled && !meet.noMark) {
-        return `${meet.jumpDistance.toFixed(2)} m`
+        return meet.jumpDistance.toFixed(2)
       }
-      if (meet.phase === 'menu') return ''
-      return `${meet.raceTime.toFixed(2)}`
     }
-    const time = meet.phase === 'done' || meet.phase === 'finishing'
-      ? (meet.result?.time ?? meet.raceTime)
-      : meet.phase === 'race' || meet.phase === 'flight'
-        ? meet.raceTime
-        : 0
+    const time =
+      meet.phase === 'done' || meet.phase === 'finishing'
+        ? (meet.result?.time ?? meet.raceTime)
+        : meet.phase === 'race' || meet.phase === 'flight'
+          ? meet.raceTime
+          : 0
     return time.toFixed(2)
+  }
+
+  private levelText() {
+    const beaten = EVENTS.some((event) => {
+      const best = bestFor(this.save, event.id)
+      if (best == null) return false
+      return event.kind === 'time' ? best <= event.target : best >= event.target
+    })
+    return beaten ? 'LVL 2' : 'LVL 1'
   }
 
   private syncRhythm(meet: Meet) {
@@ -136,8 +168,9 @@ export class Ui {
     const score = document.querySelector('#result-score')
     const detail = document.querySelector('#result-detail')
     const kicker = document.querySelector('#result-kicker')
+    const again = document.querySelector('#again')
     if (title) title.textContent = meet.event.name
-    if (kicker) kicker.textContent = 'Result'
+    if (kicker) kicker.textContent = this.series ? 'Race day' : 'Result'
 
     let headline = ''
     let note = ''
@@ -146,26 +179,18 @@ export class Ui {
       const previous = bestFor(this.save, result.eventId)
       const better = previous == null || result.time < previous - 0.005
       if (better) {
-        this.save[result.eventId] = result.time
+        this.save.marks[result.eventId] = result.time
         writeSave(this.save)
         note = previous == null ? 'Personal best saved on this device.' : 'New personal best.'
       } else if (previous != null) {
         note = `Best ${previous.toFixed(2)} s`
       }
-      if (result.reaction != null) {
-        const reaction = `Reaction ${result.reaction.toFixed(2)} s`
-        const comment = result.reaction > 0.35 ? 'Slow start.' : result.reaction < 0.13 ? 'Sharp start.' : ''
-        note = [note, reaction, comment].filter(Boolean).join(' ')
-      }
-      if (result.eventId === 'hurdles110') {
-        note = `${note} Knocked ${result.knocked}.`.trim()
-      }
+      if (result.place) note = [`${this.placeWord(result.place)}.`, note].filter(Boolean).join(' ')
+      if (result.reaction != null) note = [note, `Reaction ${result.reaction.toFixed(2)} s`].filter(Boolean).join(' ')
+      if (meet.event.hurdles) note = [note, `Knocked ${result.knocked}.`].filter(Boolean).join(' ')
     } else if (result.foul) {
       headline = 'Foul'
-      const jumped = result.distance != null && result.distance > 0 ? `${result.distance.toFixed(2)} m` : ''
-      note = jumped
-        ? `The takeoff crossed the board. ${jumped} is not counted.`
-        : 'The takeoff crossed the board.'
+      note = 'The takeoff crossed the board.'
     } else if (result.noMark || result.distance == null || result.distance <= 0) {
       headline = 'No jump'
       note = 'Take off before the board and land in the pit.'
@@ -174,7 +199,7 @@ export class Ui {
       const previous = bestFor(this.save, result.eventId)
       const better = previous == null || result.distance > previous + 0.005
       if (better) {
-        this.save[result.eventId] = result.distance
+        this.save.marks[result.eventId] = result.distance
         writeSave(this.save)
         note = previous == null ? 'Personal best saved on this device.' : 'New personal best.'
       } else if (previous != null) {
@@ -182,10 +207,43 @@ export class Ui {
       }
     }
 
+    if (this.series) {
+      const gained = this.pointsFor(meet)
+      this.seriesScores[this.seriesIndex] = gained
+      this.seriesNotes[this.seriesIndex] = `${meet.event.name} ${headline} (+${gained})`
+      const total = this.seriesScores.reduce((sum, value) => sum + value, 0)
+      const last = this.seriesIndex >= this.series.length - 1
+      note = last
+        ? `${this.seriesNotes.filter(Boolean).join(' · ')}. Race day ${total} points.`
+        : `${note} Next up.`
+      if (again) again.textContent = last ? 'Race day again' : 'Next event'
+    } else if (again) {
+      again.textContent = 'Run again'
+    }
+
     if (score) score.textContent = headline
     if (detail) detail.textContent = note
     this.renderRecords()
     this.showOnly('results')
+  }
+
+  private pointsFor(meet: Meet) {
+    const result = meet.result
+    if (!result) return 0
+    if (result.kind === 'time') {
+      const table = [5, 3, 2, 1]
+      return table[(result.place ?? 4) - 1] ?? 1
+    }
+    if (result.foul || result.noMark) return 1
+    if ((result.distance ?? 0) >= meet.event.target) return 5
+    return 3
+  }
+
+  private placeWord(place: number) {
+    if (place === 1) return '1st'
+    if (place === 2) return '2nd'
+    if (place === 3) return '3rd'
+    return `${place}th`
   }
 
   private renderRecords() {
@@ -198,26 +256,68 @@ export class Ui {
     }
   }
 
+  private renderLook() {
+    const look = resolveLook(this.save.look, this.save.hair)
+    const name = document.querySelector('#look-name')
+    if (name) name.textContent = this.save.hair ? `${look.name} · ${look.hairStyle}` : look.name
+  }
+
   private buildEvents() {
     const list = document.querySelector('#events')
     if (!list) return
-    for (const event of EVENTS) {
+    const items: Array<{ id: MenuId; name: string; blurb: string }> = [
+      ...EVENTS.map((event) => ({ id: event.id as MenuId, name: event.name, blurb: event.blurb })),
+      { id: 'raceDay', name: 'Race day', blurb: '60m, hurdles, long jump' },
+    ]
+    for (const item of items) {
       const button = document.createElement('button')
       button.type = 'button'
       button.className = 'event'
       const copy = document.createElement('span')
       const name = document.createElement('strong')
-      name.textContent = event.name
+      name.textContent = item.name
       const blurb = document.createElement('small')
-      blurb.textContent = event.blurb
+      blurb.textContent = item.blurb
       copy.append(name, blurb)
       const record = document.createElement('em')
-      record.textContent = '—'
+      record.textContent = item.id === 'raceDay' ? '3 events' : '—'
       button.append(copy, record)
-      button.addEventListener('click', () => this.handlers.pick(event.id))
+      button.addEventListener('click', () => this.choose(item.id))
       list.append(button)
-      this.events.set(event.id, record)
+      if (item.id !== 'raceDay') this.events.set(item.id, record)
     }
+  }
+
+  private choose(id: MenuId) {
+    if (id === 'raceDay') {
+      this.series = [...RACE_DAY]
+      this.seriesIndex = 0
+      this.seriesNotes = []
+      this.seriesScores = []
+      const first = this.series[0]
+      if (first) this.handlers.pick(first)
+      return
+    }
+    this.series = null
+    this.handlers.pick(id)
+  }
+
+  private onAgain() {
+    this.hideCards()
+    if (this.series) {
+      const last = this.seriesIndex >= this.series.length - 1
+      if (last) {
+        this.seriesIndex = 0
+        this.seriesNotes = []
+        this.seriesScores = []
+      } else {
+        this.seriesIndex += 1
+      }
+      const next = this.series[this.seriesIndex]
+      if (next) this.handlers.pick(next)
+      return
+    }
+    this.handlers.again()
   }
 
   private bind() {
@@ -227,13 +327,37 @@ export class Ui {
       writeSave(this.save)
       this.showOnly('menu')
     })
-    document.querySelector('#again')?.addEventListener('click', () => {
+    document.querySelector('#again')?.addEventListener('click', () => this.onAgain())
+    document.querySelector('#meet')?.addEventListener('click', () => {
+      this.series = null
+      this.handlers.menu()
+    })
+    document.querySelector('#exit')?.addEventListener('click', () => this.handlers.menu())
+    document.querySelector('#restart')?.addEventListener('click', () => {
       this.hideCards()
       this.handlers.again()
     })
-    document.querySelector('#meet')?.addEventListener('click', () => this.handlers.menu())
-    document.querySelector('#back')?.addEventListener('click', () => this.handlers.menu())
     document.querySelector('#mute')?.addEventListener('click', () => this.handlers.mute())
+    document.querySelector('#look-prev')?.addEventListener('click', () => this.shiftLook(-1))
+    document.querySelector('#look-next')?.addEventListener('click', () => this.shiftLook(1))
+    document.querySelector('#look-tune')?.addEventListener('click', () => this.cycleHair())
+  }
+
+  private shiftLook(delta: number) {
+    const count = LOOKS.length
+    this.save.look = (this.save.look + delta + count) % count
+    this.save.hair = null
+    writeSave(this.save)
+    this.handlers.look(this.save.look, null)
+    this.renderLook()
+  }
+
+  private cycleHair() {
+    const current = resolveLook(this.save.look, this.save.hair)
+    this.save.hair = nextHair(current.hairStyle)
+    writeSave(this.save)
+    this.handlers.look(this.save.look, this.save.hair)
+    this.renderLook()
   }
 
   private showOnly(id: 'menu' | 'howto' | 'results') {

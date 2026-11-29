@@ -1,10 +1,12 @@
 # Simple Track Game
 
-A side-view athletics meet in the browser. The runner is a physics ragdoll: time your strides and they speed up, mistime them and they stumble or faceplant.
+A side-view athletics meet in the browser. The runner is a physics ragdoll: time your strides and they speed up, mistime them and they stumble or faceplant. Other lanes have ragdoll rivals who can have a bad race too.
 
 It is a static site. There is no backend and no account. Best marks stay in the browser via `localStorage`.
 
-![A 100m at speed](screenshots/sprint.png)
+Play it here: [https://ethanmountainbikes.github.io/simple-track-game/](https://ethanmountainbikes.github.io/simple-track-game/)
+
+![Meet menu](screenshots/menu.png)
 
 ## Play locally
 
@@ -22,31 +24,35 @@ npm run build
 npm run preview
 ```
 
-The built site is the `dist/` folder. Any static file server can host it.
+The built site is the `dist/` folder. Any static file server can host it. Pushes to `main` run the GitHub Actions workflow in `.github/workflows/pages.yml`, which publishes `dist` to GitHub Pages.
 
 ## How to play
 
-Alternate strides.
+The controls are the arrow keys.
 
-- Keyboard: `A` and `D`, or the left and right arrow keys
-- Touch: tap the left half of the screen, then the right half
+- `←` and `→` stride. Alternate them.
+- `↑` jumps.
+- On a touch screen, tap the left and right arrow buttons, or the two halves of the screen.
+- `A` and `D` also stride. `Space` also jumps.
 
 The rhythm bar shows when the next step is due. Hit the bright band. As you get faster, the steps come quicker and the band gets narrower. Two taps on the same side, or a rushed tap, throw the runner off balance. Keep alternating to stand back up.
 
-Jump with `Space`, `W`, `Up`, or the Jump button.
+`R` restarts the event. `Esc` or Exit returns to the meet. `M` toggles sound. The sounds are synthesized in the browser.
 
-- **100m** — wait for the gun. Moving during “Set” is a false start. A slow start just costs time.
-- **110m Hurdles** — jump a stride or two before each barrier. Clipping one knocks it over, and often the runner too.
+Events: 60m, 100m, 200m, 400m, 110mH, 400mH, and long jump. Race day runs 60m, the hurdles, and the long jump as a short set. The meet menu cycles a few kits, skin tones, and hairstyles. Running events put named rivals in the lanes behind you and show your place as 1st, 2nd, or 3rd.
+
+- **Running events** — wait for the gun. Moving during “Set” is a false start. A slow start just costs time. The target time on the HUD is there to beat.
+- **110mH and 400mH** — jump a stride or two before each barrier. Clipping one knocks it over, and often the runner too.
 - **Long jump** — same run-up, then take off before the board. Cross the line first and the jump is a foul. Distance is measured from the board to the landing.
 
-`R` restarts the event. `Esc` or Back returns to the meet. `M` toggles sound. The sounds are synthesized in the browser.
+![100m with the field and the stands](screenshots/race.png)
 
-![110m hurdles, with the next barrier ahead](screenshots/hurdles.png)
+![110m hurdles](screenshots/hurdles.png)
 
-![Long jump, in the air over the pit](screenshots/long-jump.png)
+![Long jump](screenshots/long-jump.png)
 
 ## Project layout
 
-The feel knobs live in `src/game/tune.ts` (cadence windows, balance penalties, jump speed, hurdle height). The ragdoll and the stride controller are in `src/game/ragdoll.ts` and `src/game/meet.ts`. Physics is [Matter.js](https://brm.io/matter-js/).
+The feel knobs live in `src/game/tune.ts` (cadence windows, balance penalties, jump speed, hurdle height). The ragdoll and the stride controller are in `src/game/runner.ts` and `src/game/meet.ts`. Physics is [Matter.js](https://brm.io/matter-js/).
 
-`npm run bot` runs a headless check: a steady 100m finishes upright, mashing one key falls, the hurdles are clearable, and the long jump records a legal distance.
+`npm run bot` runs a headless check: a steady 100m finishes upright, mashing one side falls, the hurdles are clearable, the long jump records a legal distance, and the longer runs and the 400m hurdles can be finished too.

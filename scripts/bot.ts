@@ -1,3 +1,4 @@
+import type { EventId } from '../src/game/events.ts'
 import { Meet } from '../src/game/meet.ts'
 import type { Side } from '../src/game/input.ts'
 
@@ -11,9 +12,13 @@ type Run = {
 
 const runs: Run[] = []
 
-runs.push(await runSprint('steady sprint', true))
-runs.push(await runSprint('sloppy sprint', false))
-runs.push(await runHurdles())
+runs.push(await runSprint('steady sprint', true, 'sprint100'))
+runs.push(await runSprint('sloppy sprint', false, 'sprint100'))
+runs.push(await runSprint('steady 60m', true, 'sprint60'))
+runs.push(await runSprint('steady 200m', true, 'sprint200'))
+runs.push(await runSprint('steady 400m', true, 'sprint400'))
+runs.push(await runHurdles('hurdles110'))
+runs.push(await runHurdles('hurdles400'))
 runs.push(await runJump())
 runs.push(await runStand())
 
@@ -43,15 +48,16 @@ async function runStand(): Promise<Run> {
   }
 }
 
-async function runSprint(name: string, skilled: boolean): Promise<Run> {
+async function runSprint(name: string, skilled: boolean, id: EventId): Promise<Run> {
   const meet = new Meet()
   meet.layout(1280, 720)
-  meet.start('sprint100', { setDelay: 0.15 })
+  meet.start(id, { setDelay: 0.15 })
   let side: Side = 'left'
   let nextAt = 0.18
   let t = 0
   let fellAt: number | null = null
-  const limit = skilled ? 22 : 4
+  let rivalLow = false
+  const limit = skilled ? (id === 'sprint400' ? 80 : id === 'sprint200' ? 40 : 22) : 4
   while (t < limit && meet.phase !== 'done') {
     let stride: Side | null = null
     if (meet.phase === 'race' && meet.raceTime >= nextAt) {
@@ -62,6 +68,7 @@ async function runSprint(name: string, skilled: boolean): Promise<Run> {
     }
     meet.update(STEP, { stride, jump: false })
     if (!skilled && meet.down && fellAt === null) fellAt = meet.raceTime
+    if (meet.rivals.some((rival) => rival.down || rival.balance < 0.45)) rivalLow = true
     t += STEP
   }
   if (!skilled) {
@@ -73,22 +80,31 @@ async function runSprint(name: string, skilled: boolean): Promise<Run> {
     }
   }
   const time = meet.result?.time ?? null
-  const ok = meet.phase === 'done' && time !== null && time > 8 && time < 16 && !meet.down
+  const window =
+    id === 'sprint60' ? time !== null && time > 4 && time < 12
+    : id === 'sprint200' ? time !== null && time > 15 && time < 36
+    : id === 'sprint400' ? time !== null && time > 30 && time < 78
+    : time !== null && time > 8 && time < 16
+  const placeOk = /^(1st|2nd|3rd|4th)$/.test(meet.placeLabel)
+  const rivalsOk = meet.rivals.length === 3 && (id === 'sprint100' ? rivalLow : true)
+  const ok = meet.phase === 'done' && window && !meet.down && placeOk && rivalsOk
+  const rivals = meet.rivals.map((rival) => `${rival.name} ${rival.down ? 'down' : rival.balance.toFixed(2)}`).join(', ')
   return {
     name,
     ok,
-    detail: `phase ${meet.phase} time ${time?.toFixed(2) ?? '—'} speed ${meet.speed.toFixed(1)} balance ${meet.balance.toFixed(2)} down ${meet.down} x ${((meet.ragdoll.torso.position.x - meet.originX) / 90).toFixed(1)}`,
+    detail: `phase ${meet.phase} time ${time?.toFixed(2) ?? '—'} place ${meet.placeLabel || '—'} balance ${meet.balance.toFixed(2)} down ${meet.down} rivals ${rivals}`,
   }
 }
 
-async function runHurdles(): Promise<Run> {
+async function runHurdles(id: 'hurdles110' | 'hurdles400'): Promise<Run> {
   const meet = new Meet()
   meet.layout(1280, 720)
-  meet.start('hurdles110', { setDelay: 0.15 })
+  meet.start(id, { setDelay: 0.15 })
   let side: Side = 'left'
   let nextAt = 0.18
   let t = 0
-  while (t < 28 && meet.phase !== 'done') {
+  const limit = id === 'hurdles400' ? 100 : 28
+  while (t < limit && meet.phase !== 'done') {
     let stride: Side | null = null
     let jump = false
     if (meet.phase === 'race' && meet.footDown && meet.raceTime >= nextAt) {
@@ -107,16 +123,18 @@ async function runHurdles(): Promise<Run> {
     t += STEP
   }
   const time = meet.result?.time ?? null
+  const timeCap = id === 'hurdles400' ? 90 : 22
   const ok =
     meet.phase === 'done' &&
     time !== null &&
-    time < 22 &&
+    time < timeCap &&
     meet.cleared >= 8 &&
-    meet.knocked <= 2
+    meet.knocked <= 2 &&
+    !meet.down
   return {
-    name: 'hurdles',
+    name: id,
     ok,
-    detail: `phase ${meet.phase} time ${time?.toFixed(2) ?? '—'} cleared ${meet.cleared} knocked ${meet.knocked} down ${meet.down} x ${((meet.ragdoll.torso.position.x - meet.originX) / 90).toFixed(1)}`,
+    detail: `phase ${meet.phase} time ${time?.toFixed(2) ?? '—'} cleared ${meet.cleared} knocked ${meet.knocked} down ${meet.down} place ${meet.placeLabel || '—'}`,
   }
 }
 
