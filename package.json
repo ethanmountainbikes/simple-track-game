@@ -1,0 +1,22 @@
+{
+  "name": "simple-track-game",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Simple Track Game, a small browser athletics meet.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 4317 --strictPort",
+    "build": "tsc && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4317 --strictPort",
+    "bot": "tsx scripts/bot.ts"
+  },
+  "dependencies": {
+    "matter-js": "^0.20.0"
+  },
+  "devDependencies": {
+    "@types/matter-js": "^0.20.2",
+    "tsx": "^4.23.15",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
+  }
+}

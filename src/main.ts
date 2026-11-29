@@ -1,0 +1,102 @@
+import { AudioBus } from './game/audio.ts'
+import { draw } from './game/draw.ts'
+import { EMPTY, Input } from './game/input.ts'
+import { Meet } from './game/meet.ts'
+import { Ui } from './game/ui.ts'
+import type { EventId } from './game/events.ts'
+
+const canvasEl = document.querySelector<HTMLCanvasElement>('#view')
+const jump = document.querySelector<HTMLButtonElement>('#jump')
+if (!canvasEl || !jump) throw new Error('Simple Track Game is missing its page structure.')
+const canvas: HTMLCanvasElement = canvasEl
+
+const context = canvas.getContext('2d')
+if (!context) throw new Error('Could not get a canvas context.')
+const ctx: CanvasRenderingContext2D = context
+
+const meet = new Meet()
+const input = new Input()
+input.attach(canvas, jump)
+
+let current: EventId = 'sprint100'
+const ui = new Ui({
+  pick: (id) => start(id),
+  again: () => start(current),
+  menu: () => {
+    input.clear()
+    meet.start('sprint100', { attract: true })
+    ui.showMenu()
+  },
+  mute: () => {
+    audio.unlock()
+    ui.setMuted(audio.toggle())
+  },
+})
+
+const audio = new AudioBus(ui.save.muted)
+
+function start(id: EventId) {
+  current = id
+  input.clear()
+  audio.unlock()
+  meet.start(id)
+}
+
+const STEP = 1 / 60
+let last = performance.now()
+let acc = 0
+
+function frame(now: number) {
+  const dt = Math.min(0.05, (now - last) / 1000)
+  last = now
+  acc += dt
+
+  const commands = input.takeCommands()
+  if (commands.mute) {
+    audio.unlock()
+    ui.setMuted(audio.toggle())
+  }
+  if (commands.back && meet.phase !== 'menu') {
+    input.clear()
+    meet.start('sprint100', { attract: true })
+    ui.showMenu()
+  } else if (commands.restart && meet.phase !== 'menu') {
+    start(current)
+  }
+
+  resize()
+  const listening = meet.phase === 'set' || meet.phase === 'race' || meet.phase === 'flight'
+  if (!listening) input.clear()
+
+  let steps = 0
+  while (acc >= STEP && steps < 3) {
+    const intent = listening ? input.consume() : EMPTY
+    meet.update(STEP, intent)
+    acc -= STEP
+    steps += 1
+  }
+  if (acc > STEP) acc = 0
+
+  for (const sound of meet.consumeSounds()) audio.play(sound)
+  draw(ctx, meet, window.innerWidth, window.innerHeight, Math.min(2, window.devicePixelRatio || 1))
+  ui.sync(meet)
+  requestAnimationFrame(frame)
+}
+
+function resize() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1)
+  const w = window.innerWidth
+  const h = window.innerHeight
+  const width = Math.floor(w * dpr)
+  const height = Math.floor(h * dpr)
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width
+    canvas.height = height
+  }
+  meet.layout(w, h)
+}
+
+window.addEventListener('pointerdown', () => audio.unlock(), { passive: true })
+window.addEventListener('keydown', () => audio.unlock())
+
+requestAnimationFrame(frame)

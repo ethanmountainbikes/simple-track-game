@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="theme-color" content="#c6533e" />
+    <meta
+      name="description"
+      content="Simple Track Game is a small side-view athletics meet. Time your strides, clear the hurdles, and jump the board."
+    />
+    <title>Simple Track Game</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="view" aria-hidden="true"></canvas>
+
+      <header id="top" hidden>
+        <div class="top-copy">
+          <p id="event-name">100m</p>
+          <p id="event-detail"></p>
+        </div>
+        <p id="clock">0.00</p>
+        <button id="back" type="button">Back</button>
+      </header>
+
+      <p id="banner" hidden data-kind=""></p>
+
+      <footer id="hud" hidden>
+        <p id="form" aria-live="polite"></p>
+        <div class="hud-row">
+          <label class="meter">
+            <span>Rhythm</span>
+            <span class="lane" id="rhythm-lane">
+              <span id="rhythm-zone"></span>
+              <span id="rhythm-pip"></span>
+            </span>
+          </label>
+          <label class="meter">
+            <span>Balance</span>
+            <span class="lane balance-lane"><span id="balance-fill"></span></span>
+          </label>
+          <p id="speed">0.0 m/s</p>
+        </div>
+        <p id="hint"></p>
+      </footer>
+
+      <button id="jump" type="button" hidden>Jump</button>
+      <button id="mute" type="button" aria-pressed="false">Sound on</button>
+
+      <div id="overlay">
+        <section id="menu" class="card">
+          <p class="eyebrow">Athletics meet</p>
+          <h1>Simple Track Game</h1>
+          <p class="lede">Pick an event. Alternate your steps. Stay on your feet.</p>
+          <div id="events"></div>
+          <p class="note">Best marks stay in this browser.</p>
+          <button id="how" type="button" class="text-btn">How to play</button>
+        </section>
+
+        <section id="howto" class="card" hidden>
+          <h2>How to play</h2>
+          <p>The runner is a ragdoll. A steady rhythm makes them fast. Mistimed steps knock them off balance, and enough of those become a faceplant.</p>
+          <h3>Strides</h3>
+          <p>Alternate <kbd>A</kbd> and <kbd>D</kbd>, or the left and right arrow keys. On a touch screen, tap the left half of the screen, then the right half.</p>
+          <p>Watch the rhythm bar. Tap as the marker reaches the bright band. Speed up and the steps come faster, with a narrower band. Two taps on the same side, or a rushed tap, and the runner stumbles. Keep alternating to stand back up.</p>
+          <h3>The gun</h3>
+          <p>100m and the hurdles use “On your marks” and “Set”. Move during “Set” and it is a false start. A slow first step only costs time.</p>
+          <h3>Jump</h3>
+          <p><kbd>Space</kbd>, <kbd>W</kbd>, <kbd>Up</kbd>, or the Jump button.</p>
+          <p>Hurdles: leave the ground a stride or two before the barrier. Clip one and both of you go down.</p>
+          <p>Long jump: jump before the takeoff line. Cross it first and the attempt is a foul. Distance is measured from the board to the landing.</p>
+          <button id="how-close" type="button">Got it</button>
+        </section>
+
+        <section id="results" class="card" hidden>
+          <p class="eyebrow" id="result-kicker">Result</p>
+          <h2 id="result-title">100m</h2>
+          <p id="result-score" class="score">—</p>
+          <p id="result-detail"></p>
+          <div class="row">
+            <button id="again" type="button">Run again</button>
+            <button id="meet" type="button" class="ghost">All events</button>
+          </div>
+        </section>
+      </div>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
