@@ -1,6 +1,7 @@
 import type { Body } from 'matter-js'
 import type { Look } from './looks.ts'
-import { m } from './math.ts'
+import { m, pxToM } from './math.ts'
+import { pose } from './track.ts'
 import type { Meet } from './meet.ts'
 import type { Hurdle, Runner } from './runner.ts'
 import { limb, tune } from './tune.ts'
@@ -69,7 +70,6 @@ function drawWorld(ctx: CanvasRenderingContext2D, meet: Meet) {
   const standBot = meet.camY + meet.viewH * 0.4
   const standTop = standBot - m(1.65)
   const trackTop = Math.min(span.top, span.bottom - m(1.15)) - m(0.04)
-  const trackBot = span.bottom + m(1.35)
   drawStands(ctx, x0, x1, standTop, standBot)
   drawFlags(ctx, meet, standBot)
 
@@ -77,33 +77,8 @@ function drawWorld(ctx: CanvasRenderingContext2D, meet: Meet) {
   ctx.fillRect(x0, standBot, x1 - x0, Math.max(0, trackTop - standBot))
   ctx.fillStyle = '#67b85a'
   ctx.fillRect(x0, standBot + m(0.08), x1 - x0, m(0.07))
-  const track = ctx.createLinearGradient(0, trackTop, 0, trackBot)
-  track.addColorStop(0, '#ef7a45')
-  track.addColorStop(0.45, '#e25b2a')
-  track.addColorStop(1, '#c44722')
-  ctx.fillStyle = track
-  ctx.fillRect(x0, trackTop, x1 - x0, trackBot - trackTop)
-
-  ctx.strokeStyle = 'rgba(255,255,255,0.92)'
-  ctx.lineWidth = 3
   const lanes = meet.painters
-  for (const runner of lanes) {
-    for (const offset of [0, m(0.34)]) {
-      ctx.beginPath()
-      ctx.moveTo(x0, runner.groundY + offset)
-      ctx.lineTo(x1, runner.groundY + offset)
-      ctx.stroke()
-    }
-  }
-  ctx.lineWidth = 5
-  ctx.strokeStyle = '#f7f4ef'
-  ctx.beginPath()
-  ctx.moveTo(x0, trackTop)
-  ctx.lineTo(x1, trackTop)
-  ctx.moveTo(x0, span.bottom + m(0.08))
-  ctx.lineTo(x1, span.bottom + m(0.08))
-  ctx.stroke()
-
+  drawCurvedTrack(ctx, meet, lanes)
   if (meet.event.kind === 'distance') drawPit(ctx, meet)
   drawMarks(ctx, meet, span.bottom)
   if (meet.event.kind === 'time') {
@@ -113,8 +88,13 @@ function drawWorld(ctx: CanvasRenderingContext2D, meet: Meet) {
   }
   for (const runner of lanes) {
     for (const hurdle of runner.hurdles) {
-      if (hurdle.x < x0 - m(1) || hurdle.x > x1 + m(1)) continue
+      const traveled = meet.traveled + pxToM(hurdle.x - meet.player.x)
+      const spot = project(meet, traveled, runner.groundY)
+      if (spot.x < x0 - m(2) || spot.x > x1 + m(2)) continue
+      ctx.save()
+      ctx.translate(spot.x - hurdle.x, spot.y - runner.groundY)
       drawHurdle(ctx, hurdle, runner.groundY, runner.scale)
+      ctx.restore()
     }
   }
 
@@ -125,6 +105,63 @@ function drawWorld(ctx: CanvasRenderingContext2D, meet: Meet) {
 
   drawPhotographer(ctx, meet.originX + m(16), standBot)
   drawPhotographer(ctx, meet.originX + m(62), standBot)
+}
+
+function project(meet: Meet, traveled: number, groundY: number) {
+  const along = traveled - meet.traveled
+  const shape = meet.event.shape
+  const here = pose(shape, 0, meet.traveled).heading
+  const ahead = pose(shape, 0, meet.traveled + 8).heading
+  let turn = ahead - here
+  while (turn > Math.PI) turn -= Math.PI * 2
+  while (turn < -Math.PI) turn += Math.PI * 2
+  const curvature = turn / 8
+  const lateral = 0.5 * curvature * along * along
+  return {
+    x: meet.player.x + m(along),
+    y: groundY + m(lateral),
+  }
+}
+
+function drawCurvedTrack(ctx: CanvasRenderingContext2D, meet: Meet, lanes: Runner[]) {
+  const cam = meet.traveled
+  const samples: number[] = []
+  for (let d = -8; d <= 16; d += 1) samples.push(cam + d)
+  const near = lanes[lanes.length - 1]
+  const far = lanes[0]
+  if (!near || !far) return
+  ctx.beginPath()
+  samples.forEach((d, i) => {
+    const p = project(meet, d, far.groundY - m(0.2))
+    if (i === 0) ctx.moveTo(p.x, p.y)
+    else ctx.lineTo(p.x, p.y)
+  })
+  for (let i = samples.length - 1; i >= 0; i--) {
+    const d = samples[i] ?? cam
+    const p = project(meet, d, near.groundY + m(1.05))
+    ctx.lineTo(p.x, p.y)
+  }
+  ctx.closePath()
+  const track = ctx.createLinearGradient(0, far.groundY, 0, near.groundY + m(1))
+  track.addColorStop(0, '#ef7a45')
+  track.addColorStop(0.45, '#e25b2a')
+  track.addColorStop(1, '#c44722')
+  ctx.fillStyle = track
+  ctx.fill()
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.92)'
+  ctx.lineWidth = 3
+  for (const runner of lanes) {
+    for (const offset of [0, m(0.34)]) {
+      ctx.beginPath()
+      samples.forEach((d, i) => {
+        const p = project(meet, d, runner.groundY + offset)
+        if (i === 0) ctx.moveTo(p.x, p.y)
+        else ctx.lineTo(p.x, p.y)
+      })
+      ctx.stroke()
+    }
+  }
 }
 
 function drawStands(ctx: CanvasRenderingContext2D, x0: number, x1: number, top: number, bot: number) {

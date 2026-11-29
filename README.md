@@ -4,7 +4,7 @@ A side-view athletics meet in the browser. The runner is a physics ragdoll: time
 
 It is a static site. There is no backend and no account. Best marks stay in the browser via `localStorage`.
 
-The playtest address is [https://ethanmountainbikes.github.io/simple-track-game/](https://ethanmountainbikes.github.io/simple-track-game/). The built site is already on the `gh-pages` branch, and `.github/workflows/pages.yml` publishes `dist` from `main` with GitHub Actions. GitHub Pages itself is still off for this repository, so that URL returns 404 until Pages is switched on in the repo settings (source: the `gh-pages` branch, or GitHub Actions).
+Play it at [https://ethanmountainbikes.github.io/simple-track-game/](https://ethanmountainbikes.github.io/simple-track-game/). The site is published from the `gh-pages` branch.
 
 ![Meet menu](screenshots/menu.png)
 
@@ -28,14 +28,16 @@ The built site is the `dist/` folder. Any static file server can host it. Pushes
 
 ## How to play
 
-The controls are the arrow keys.
+The fast way to run is a relaxed, even stride. About two steps a second. Tapping faster makes you slower.
 
-- `←` and `→` stride. Alternate them.
-- `↑` jumps.
-- On a touch screen, tap the left and right arrow buttons, or the two halves of the screen.
-- `A` and `D` also stride. `Space` also jumps.
+- `←` and `→` are the two feet. Alternate them on the beat.
+- The first steps after the gun are slower. Wait for the shot.
+- Holding a foot key leans you and costs speed.
+- `↓` leans for the finish, the hurdles, or the board. `↑` jumps.
+- On a touch screen, tap the L and R buttons, or the two halves of the screen. A short tap is a stride.
+- `A` and `D` also stride. A gamepad uses the shoulder buttons as the feet. Rebind either in Settings.
 
-The rhythm bar shows when the next step is due. Hit the bright band. As you get faster, the steps come quicker and the band gets narrower. Two taps on the same side, or a rushed tap, throw the runner off balance. Keep alternating to stand back up.
+The rhythm bar tracks the real stride. The bright band is the moment that foot should plant. Energy matters on the 200m, 400m, and 400m hurdles. An even stride spends little. Mashing empties it and the runner fades. 200m and 400m run the oval, with a bend. 60m, 100m, and the 110m hurdles stay on the straight. Settings has a camera-distance slider. Pinch the screen to change it too.
 
 `R` restarts the event. `Esc` or Exit returns to the meet. `M` toggles sound. The sounds are synthesized in the browser.
 

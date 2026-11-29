@@ -29,13 +29,15 @@ export type EventInfo = {
   target: number
   rivals: boolean
   hurdles: HurdlePlan | null
+  /** straight stays on the home straight. half and lap use the oval. */
+  shape: 'straight' | 'half' | 'lap'
 }
 
 export const EVENTS: readonly EventInfo[] = [
   {
     id: 'sprint60',
     name: '60m',
-    blurb: 'A short straight. Wait for the gun.',
+    blurb: 'A short straight. Slow first steps.',
     distance: 60,
     falseStart: true,
     kind: 'time',
@@ -43,11 +45,12 @@ export const EVENTS: readonly EventInfo[] = [
     target: 10.6,
     rivals: true,
     hurdles: null,
+    shape: 'straight',
   },
   {
     id: 'sprint100',
     name: '100m',
-    blurb: 'The full straight. Alternate every step.',
+    blurb: 'Even strides. Faster taps do not help.',
     distance: 100,
     falseStart: true,
     kind: 'time',
@@ -55,11 +58,12 @@ export const EVENTS: readonly EventInfo[] = [
     target: 14.2,
     rivals: true,
     hurdles: null,
+    shape: 'straight',
   },
   {
     id: 'sprint200',
     name: '200m',
-    blurb: 'Hold the rhythm for two straights.',
+    blurb: 'One bend, then the straight. Save energy.',
     distance: 200,
     falseStart: true,
     kind: 'time',
@@ -67,23 +71,25 @@ export const EVENTS: readonly EventInfo[] = [
     target: 29.5,
     rivals: true,
     hurdles: null,
+    shape: 'half',
   },
   {
     id: 'sprint400',
     name: '400m',
-    blurb: 'A long run. Smooth steps keep you upright.',
+    blurb: 'A full lap. A calm middle keeps the finish.',
     distance: 400,
     falseStart: true,
     kind: 'time',
     needsJump: false,
-    target: 62,
+    target: 70,
     rivals: true,
     hurdles: null,
+    shape: 'lap',
   },
   {
     id: 'hurdles110',
     name: '110mH',
-    blurb: 'Ten barriers. Jump a stride before each one.',
+    blurb: 'Break rhythm to jump, then land back on beat.',
     distance: 110,
     falseStart: true,
     kind: 'time',
@@ -91,23 +97,25 @@ export const EVENTS: readonly EventInfo[] = [
     target: 20.5,
     rivals: true,
     hurdles: { count: 10, first: 13.72, gap: 9.14, height: 0.82 },
+    shape: 'straight',
   },
   {
     id: 'hurdles400',
     name: '400mH',
-    blurb: 'Longer gaps, same idea. Do not clip the bar.',
+    blurb: 'Hurdles around the lap. Pace the bends.',
     distance: 400,
     falseStart: true,
     kind: 'time',
     needsJump: true,
-    target: 74,
+    target: 78,
     rivals: true,
     hurdles: { count: 10, first: 45, gap: 35, height: 0.76 },
+    shape: 'lap',
   },
   {
     id: 'longJump',
     name: 'Long Jump',
-    blurb: 'Build speed, then take off at the board.',
+    blurb: 'Even approach, then lean and jump at the board.',
     distance: 34,
     falseStart: false,
     kind: 'distance',
@@ -115,6 +123,7 @@ export const EVENTS: readonly EventInfo[] = [
     target: 5.5,
     rivals: false,
     hurdles: null,
+    shape: 'straight',
   },
 ]
 

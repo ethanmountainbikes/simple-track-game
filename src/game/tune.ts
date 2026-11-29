@@ -7,12 +7,19 @@
  */
 
 export const tune = {
-  /** Fastest steady sprint, in meters per second. */
-  maxSpeed: 11.4,
+  /** Fastest steady sprint, in meters per second. Timing sets this, not tap rate. */
+  maxSpeed: 9.1,
 
-  /** Seconds between steps while jogging, and at a full sprint. */
-  cadenceSlow: 0.4,
-  cadenceFast: 0.178,
+  /**
+   * Seconds between steps. The rewarding groove is a relaxed stride you can
+   * keep with two thumbs. Tapping faster than this does not raise the tempo.
+   */
+  driveCadence: 0.64,
+  cruiseCadence: 0.5,
+  minCadence: 0.46,
+  /** Kept so older reads of the rhythm span still have a slow reference. */
+  cadenceSlow: 0.64,
+  cadenceFast: 0.46,
 
   /**
    * Rhythm bar shows this many "ideal steps" of time.
@@ -27,7 +34,25 @@ export const tune = {
   stepGain: 1.35,
 
   /** Extra upward pop on a step so the swing foot can clear the track. */
-  stepHop: 0.42,
+  stepHop: 0.26,
+  /** A foot that lands in front, or a mash, pops up instead of pushing. */
+  hopPop: 1.15,
+  /** Holding a foot key longer than this leans the runner and bleeds speed. */
+  holdLeanAfter: 0.22,
+  holdBrake: 2.4,
+
+  energyDrain: {
+    sprint60: 0.004,
+    sprint100: 0.006,
+    sprint200: 0.013,
+    sprint400: 0.009,
+    hurdles110: 0.006,
+    hurdles400: 0.01,
+    longJump: 0.018,
+  } as Record<string, number>,
+  energySmooth: 0.004,
+  energyMash: 0.07,
+  energyRecover: 0.014,
 
   /** Takeoff speed, in m/s. Hurdles need a higher pop than the long jump. */
   hurdleJump: 5.15,

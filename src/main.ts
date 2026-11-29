@@ -8,9 +8,10 @@ import type { Hair } from './game/looks.ts'
 
 const canvasEl = document.querySelector<HTMLCanvasElement>('#view')
 const jump = document.querySelector<HTMLButtonElement>('#jump')
+const lean = document.querySelector<HTMLButtonElement>('#lean')
 const arrowLeft = document.querySelector<HTMLButtonElement>('#arrow-left')
 const arrowRight = document.querySelector<HTMLButtonElement>('#arrow-right')
-if (!canvasEl || !jump || !arrowLeft || !arrowRight) {
+if (!canvasEl || !jump || !lean || !arrowLeft || !arrowRight) {
   throw new Error('Simple Track Game is missing its page structure.')
 }
 const canvas: HTMLCanvasElement = canvasEl
@@ -21,7 +22,7 @@ const ctx: CanvasRenderingContext2D = context
 
 const meet = new Meet()
 const input = new Input()
-input.attach(canvas, jump, arrowLeft, arrowRight)
+input.attach(canvas, jump, arrowLeft, arrowRight, lean)
 
 let current: EventId = 'sprint100'
 const ui = new Ui({
@@ -39,11 +40,21 @@ const ui = new Ui({
   look: (index: number, hair: Hair | null) => {
     meet.setLook(index, hair)
   },
+  camera: (scale: number) => meet.setCameraScale(scale),
+  bindings: () => input.setBindings(ui.save.bindings),
 })
 
 const audio = new AudioBus(ui.save.muted)
 meet.setLook(ui.save.look, ui.save.hair)
+meet.setCameraScale(ui.save.cameraScale)
+input.setBindings(ui.save.bindings)
+input.onZoom = (ratio) => {
+  const next = meet.cameraScale * (ratio > 1 ? 1.04 : 0.96)
+  meet.setCameraScale(next)
+  ui.setCamera(meet.cameraScale, true)
+}
 meet.start('sprint100', { attract: true })
+let padAnnounced = false
 
 function start(id: EventId) {
   current = id
@@ -61,17 +72,39 @@ function frame(now: number) {
   last = now
   acc += dt
 
+  input.poll(dt)
   const commands = input.takeCommands()
   if (commands.mute) {
     audio.unlock()
     ui.setMuted(audio.toggle())
   }
-  if (commands.back && meet.phase !== 'menu') {
+  if (input.padConnected && !padAnnounced) {
+    padAnnounced = true
+    ui.showPad(input.padName)
+  }
+  if (!input.padConnected) padAnnounced = false
+  const fresh = input.takeFreshButton()
+  if (fresh != null && ui.capturePad(fresh)) input.clear()
+  if (commands.menuDown) ui.moveFocus(1)
+  if (commands.menuUp) ui.moveFocus(-1)
+  if (commands.confirm) ui.activateFocus()
+
+  if (commands.pause && !ui.paused && meet.phase !== 'menu') {
+    ui.togglePause()
+  } else if (commands.back && ui.paused) {
+    ui.resume()
+  } else if (commands.back && meet.phase !== 'menu') {
     input.clear()
     meet.start('sprint100', { attract: true })
     ui.showMenu()
-  } else if (commands.restart && meet.phase !== 'menu') {
+  } else if (commands.restart && meet.phase !== 'menu' && !ui.paused) {
     start(current)
+  }
+
+  if (ui.paused) {
+    draw(ctx, meet, window.innerWidth, window.innerHeight, Math.min(2, window.devicePixelRatio || 1))
+    requestAnimationFrame(frame)
+    return
   }
 
   resize()

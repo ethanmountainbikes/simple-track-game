@@ -1,3 +1,14 @@
+import {
+  ACTION_LABEL,
+  ACTIONS,
+  bindingConflict,
+  cloneBindings,
+  DEFAULT_BINDINGS,
+  keyLabel,
+  padConflict,
+  padLabel,
+  type Action,
+} from './bindings.ts'
 import { EVENTS, RACE_DAY, type EventId, type MenuId } from './events.ts'
 import { LOOKS, nextHair, resolveLook, type Hair } from './looks.ts'
 import type { Meet } from './meet.ts'
@@ -10,6 +21,8 @@ export type UiHandlers = {
   menu: () => void
   mute: () => void
   look: (index: number, hair: Hair | null) => void
+  camera: (scale: number) => void
+  bindings: () => void
 }
 
 export class Ui {
@@ -21,6 +34,9 @@ export class Ui {
   private seriesIndex = 0
   private seriesNotes: string[] = []
   private seriesScores: number[] = []
+  paused = false
+  private capture: { action: Action; kind: 'key' | 'pad' } | null = null
+  private focusIndex = 0
 
   constructor(handlers: UiHandlers) {
     this.handlers = handlers
@@ -30,6 +46,8 @@ export class Ui {
     this.renderRecords()
     this.renderLook()
     this.setMuted(this.save.muted)
+    this.renderSettings()
+    this.setCamera(this.save.cameraScale, false)
     const how = document.querySelector<HTMLElement>('#howto')
     const menu = document.querySelector<HTMLElement>('#menu')
     if (!this.save.seenHowTo && how && menu) {
@@ -159,6 +177,27 @@ export class Ui {
       fill.style.width = `${meet.balance * 100}%`
       fill.dataset.level = meet.balance > 0.66 ? 'good' : meet.balance > 0.38 ? 'warn' : 'bad'
     }
+    const energy = document.querySelector<HTMLElement>('#energy-fill')
+    if (energy) {
+      energy.style.width = `${meet.energy * 100}%`
+      energy.dataset.level = meet.energy > 0.45 ? 'good' : meet.energy > 0.18 ? 'warn' : 'bad'
+    }
+    const due = meet.phase === 'race' && Math.abs(ratio - 1) < meet.zoneHalf + 0.05
+    document.querySelector('#arrow-left')?.classList.toggle('due', due && meet.player.expectedSide === 'left')
+    document.querySelector('#arrow-right')?.classList.toggle('due', due && meet.player.expectedSide === 'right')
+    const coach = document.querySelector<HTMLElement>('#coach')
+    if (coach) {
+      const show =
+        !this.save.seenCoach &&
+        (meet.phase === 'marks' || meet.phase === 'set' || (meet.phase === 'race' && meet.raceTime < 4))
+      coach.hidden = !show
+      if (meet.phase === 'done' && !this.save.seenCoach) {
+        this.save.seenCoach = true
+        writeSave(this.save)
+      }
+    }
+    const lean = document.querySelector<HTMLElement>('#lean')
+    if (lean) lean.hidden = meet.phase === 'menu' || meet.phase === 'done'
   }
 
   private showResult(meet: Meet) {
@@ -341,6 +380,175 @@ export class Ui {
     document.querySelector('#look-prev')?.addEventListener('click', () => this.shiftLook(-1))
     document.querySelector('#look-next')?.addEventListener('click', () => this.shiftLook(1))
     document.querySelector('#look-tune')?.addEventListener('click', () => this.cycleHair())
+    document.querySelector('#open-settings')?.addEventListener('click', () => this.openSettings())
+    document.querySelector('#pause-settings')?.addEventListener('click', () => this.openSettings())
+    document.querySelector('#settings-close')?.addEventListener('click', () => this.closeSettings())
+    document.querySelector('#resume')?.addEventListener('click', () => this.resume())
+    document.querySelector('#pause-exit')?.addEventListener('click', () => {
+      this.resume()
+      this.handlers.menu()
+    })
+    document.querySelector('#bind-reset')?.addEventListener('click', () => {
+      this.save.bindings = cloneBindings(DEFAULT_BINDINGS)
+      writeSave(this.save)
+      this.handlers.bindings()
+      this.renderSettings()
+    })
+    document.querySelector<HTMLInputElement>('#camera-range')?.addEventListener('input', (event) => {
+      const value = Number((event.target as HTMLInputElement).value)
+      this.setCamera(value, true)
+    })
+    window.addEventListener('keydown', (event) => {
+      if (!this.capture || this.capture.kind !== 'key') return
+      event.preventDefault()
+      event.stopPropagation()
+      this.assignKey(this.capture.action, event.code)
+    }, true)
+  }
+
+  togglePause() {
+    this.paused = !this.paused
+    const node = document.querySelector<HTMLElement>('#pause')
+    if (node) node.hidden = !this.paused
+    if (this.paused) {
+      const settings = document.querySelector<HTMLElement>('#settings')
+      if (settings) settings.hidden = true
+    }
+  }
+
+  resume() {
+    this.paused = false
+    const node = document.querySelector<HTMLElement>('#pause')
+    if (node) node.hidden = true
+  }
+
+  openSettings() {
+    for (const card of ['menu', 'howto', 'results', 'pause']) {
+      const node = document.querySelector<HTMLElement>(`#${card}`)
+      if (node) node.hidden = true
+    }
+    const settings = document.querySelector<HTMLElement>('#settings')
+    if (settings) settings.hidden = false
+    this.renderSettings()
+  }
+
+  closeSettings() {
+    const settings = document.querySelector<HTMLElement>('#settings')
+    if (settings) settings.hidden = true
+    if (this.paused) {
+      const pause = document.querySelector<HTMLElement>('#pause')
+      if (pause) pause.hidden = false
+    } else this.showOnly('menu')
+  }
+
+  setCamera(scale: number, persist: boolean) {
+    const value = Math.max(0.62, Math.min(1.85, scale))
+    this.save.cameraScale = value
+    const range = document.querySelector<HTMLInputElement>('#camera-range')
+    if (range) range.value = String(value)
+    const readout = document.querySelector('#camera-readout')
+    if (readout) readout.textContent = value < 0.85 ? 'Close' : value > 1.25 ? 'Wide' : 'Medium'
+    if (persist) {
+      writeSave(this.save)
+      this.handlers.camera(value)
+    }
+  }
+
+  showPad(name: string) {
+    const cue = document.querySelector<HTMLElement>('#pad-cue')
+    if (!cue) return
+    cue.textContent = name ? 'Controller connected' : 'Controller connected'
+    cue.hidden = false
+    window.setTimeout(() => {
+      cue.hidden = true
+    }, 2200)
+  }
+
+  moveFocus(delta: number) {
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('#events .event, #open-settings, #how')]
+    if (buttons.length === 0) return
+    this.focusIndex = (this.focusIndex + delta + buttons.length) % buttons.length
+    buttons.forEach((button, index) => button.classList.toggle('due', index === this.focusIndex))
+    buttons[this.focusIndex]?.focus()
+  }
+
+  activateFocus() {
+    const settings = document.querySelector<HTMLElement>('#settings')
+    if (settings && !settings.hidden) return
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('#events .event, #open-settings, #how')]
+    buttons[this.focusIndex]?.click()
+  }
+
+  capturePad(index: number) {
+    if (!this.capture || this.capture.kind !== 'pad') return false
+    this.assignPad(this.capture.action, index)
+    return true
+  }
+
+  private renderSettings() {
+    const list = document.querySelector('#binds')
+    if (!list) return
+    list.replaceChildren()
+    for (const action of ACTIONS) {
+      const row = document.createElement('div')
+      row.className = 'bind-row'
+      const name = document.createElement('span')
+      name.textContent = ACTION_LABEL[action]
+      const key = document.createElement('button')
+      key.type = 'button'
+      key.textContent = keyLabel(this.save.bindings.keys[action])
+      key.addEventListener('click', () => {
+        this.capture = { action, kind: 'key' }
+        key.textContent = 'Press a key'
+        const note = document.querySelector('#bind-note')
+        if (note) note.textContent = `Press a key for ${ACTION_LABEL[action]}.`
+      })
+      const pad = document.createElement('button')
+      pad.type = 'button'
+      pad.textContent = padLabel(this.save.bindings.pad[action])
+      pad.addEventListener('click', () => {
+        this.capture = { action, kind: 'pad' }
+        pad.textContent = 'Press a button'
+        const note = document.querySelector('#bind-note')
+        if (note) note.textContent = `Press a controller button for ${ACTION_LABEL[action]}.`
+      })
+      row.append(name, key, pad)
+      list.append(row)
+    }
+  }
+
+  private assignKey(action: Action, code: string) {
+    const other = bindingConflict(this.save.bindings, action, code)
+    const note = document.querySelector('#bind-note')
+    if (other) {
+      if (note) note.textContent = `${keyLabel(code)} is already ${ACTION_LABEL[other]}.`
+      this.capture = null
+      this.renderSettings()
+      return
+    }
+    this.save.bindings.keys[action] = code
+    this.capture = null
+    writeSave(this.save)
+    this.handlers.bindings()
+    if (note) note.textContent = `${ACTION_LABEL[action]} is ${keyLabel(code)}.`
+    this.renderSettings()
+  }
+
+  private assignPad(action: Action, index: number) {
+    const other = padConflict(this.save.bindings, action, index)
+    const note = document.querySelector('#bind-note')
+    if (other) {
+      if (note) note.textContent = `That button is already ${ACTION_LABEL[other]}.`
+      this.capture = null
+      this.renderSettings()
+      return
+    }
+    this.save.bindings.pad[action] = { kind: 'button', index }
+    this.capture = null
+    writeSave(this.save)
+    this.handlers.bindings()
+    if (note) note.textContent = `${ACTION_LABEL[action]} updated.`
+    this.renderSettings()
   }
 
   private shiftLook(delta: number) {
@@ -361,14 +569,14 @@ export class Ui {
   }
 
   private showOnly(id: 'menu' | 'howto' | 'results') {
-    for (const card of ['menu', 'howto', 'results']) {
+    for (const card of ['menu', 'howto', 'results', 'pause', 'settings']) {
       const node = document.querySelector<HTMLElement>(`#${card}`)
       if (node) node.hidden = card !== id
     }
   }
 
   private hideCards() {
-    for (const card of ['menu', 'howto', 'results']) {
+    for (const card of ['menu', 'howto', 'results', 'pause', 'settings']) {
       const node = document.querySelector<HTMLElement>(`#${card}`)
       if (node) node.hidden = true
     }

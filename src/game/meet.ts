@@ -32,6 +32,7 @@ const FORM: Record<string, string> = {
   late: 'Late',
   stumble: 'Stumble',
   clip: 'Clip',
+  hop: 'Hop',
 }
 
 const FIELD: Array<{
@@ -42,9 +43,9 @@ const FIELD: Array<{
   style: AiProfile['style']
   mistakeEvery: number
 }> = [
-  { name: 'Nia Cole', look: 2, strength: 0.94, push: 0.98, style: 'clean', mistakeEvery: 40 },
-  { name: 'Omar Lind', look: 4, strength: 1.02, push: 0.93, style: 'wild', mistakeEvery: 7 },
-  { name: 'Priya Sen', look: 6, strength: 0.86, push: 1.05, style: 'clean', mistakeEvery: 40 },
+  { name: 'Nia Cole', look: 2, strength: 0.96, push: 1.02, style: 'clean', mistakeEvery: 40 },
+  { name: 'Omar Lind', look: 4, strength: 0.9, push: 0.7, style: 'wild', mistakeEvery: 6 },
+  { name: 'Priya Sen', look: 6, strength: 0.88, push: 1.08, style: 'clean', mistakeEvery: 40 },
 ]
 
 /**
@@ -163,6 +164,14 @@ export class Meet {
     return this.player.zoneHalf
   }
 
+  get energy() {
+    return this.player.energy
+  }
+
+  get traveled() {
+    return pxToM(this.player.x - this.originX)
+  }
+
   get hurdles() {
     return this.player.hurdles
   }
@@ -247,10 +256,17 @@ export class Meet {
     this.poseField('marks')
   }
 
+  cameraScale = 1
+
+  setCameraScale(scale: number) {
+    this.cameraScale = clamp(scale, 0.62, 1.85)
+    this.layout(this.cssW, this.cssH)
+  }
+
   layout(cssW: number, cssH: number) {
     this.cssW = cssW
     this.cssH = cssH
-    const widthM = cssW < 720 ? 10.4 : Math.max(12.2, Math.min(14.2, cssW / 96))
+    const widthM = (cssW < 720 ? 10.4 : Math.max(12.2, Math.min(14.2, cssW / 96))) * this.cameraScale
     this.zoom = cssW / (widthM * 90)
     this.viewW = cssW / this.zoom
     this.viewH = cssH / this.zoom
@@ -278,7 +294,7 @@ export class Meet {
     this.flash = Math.max(0, this.flash - dt * 2.6)
 
     let playerIntent = EMPTY
-    if (this.phase === 'set' && (intent.stride || intent.jump)) {
+    if (this.phase === 'set' && (intent.stride || intent.jump || intent.lean)) {
       this.declareFalseStart()
     } else if (live) {
       playerIntent = intent
@@ -413,7 +429,8 @@ export class Meet {
       const burst =
         ai.style === 'wild' && ai.attempts > 4 && (ai.attempts % ai.mistakeEvery === 0 || ai.attempts % ai.mistakeEvery === 1)
       stride = burst ? (runner.expectedSide === 'left' ? 'right' : 'left') : runner.expectedSide
-      ai.nextAt = this.raceTime + runner.groove * (burst ? 0.48 : ai.push)
+      const tooFast = ai.style === 'wild' && ai.attempts % 5 === 0
+      ai.nextAt = this.raceTime + runner.groove * (burst ? 0.45 : tooFast ? 0.62 : ai.push)
     }
     if (this.event.hurdles && runner.canJump) {
       const next = runner.nextHurdleDistance()
@@ -423,7 +440,7 @@ export class Meet {
         if (eta < 0.5 && eta > 0.26 + slop) jump = true
       }
     }
-    return { stride, jump }
+    return { stride, jump, lean: false, holdLeft: 0, holdRight: 0 }
   }
 
   private assignRanks() {
