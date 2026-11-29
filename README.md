@@ -4,7 +4,7 @@ A side-view athletics meet in the browser. The runner is a physics ragdoll: time
 
 It is a static site. There is no backend and no account. Best marks stay in the browser via `localStorage`.
 
-Play it here: [https://ethanmountainbikes.github.io/simple-track-game/](https://ethanmountainbikes.github.io/simple-track-game/)
+The playtest address is [https://ethanmountainbikes.github.io/simple-track-game/](https://ethanmountainbikes.github.io/simple-track-game/). The built site is already on the `gh-pages` branch, and `.github/workflows/pages.yml` publishes `dist` from `main` with GitHub Actions. GitHub Pages itself is still off for this repository, so that URL returns 404 until Pages is switched on in the repo settings (source: the `gh-pages` branch, or GitHub Actions).
 
 ![Meet menu](screenshots/menu.png)
 
