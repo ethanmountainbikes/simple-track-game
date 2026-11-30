@@ -8,7 +8,7 @@
 
 export const tune = {
   /** Fastest steady sprint, in meters per second. Timing sets this, not tap rate. */
-  maxSpeed: 9.1,
+  maxSpeed: 12.8,
 
   /**
    * Seconds between steps. The rewarding groove is a relaxed stride you can
@@ -42,13 +42,13 @@ export const tune = {
   holdBrake: 2.4,
 
   energyDrain: {
-    sprint60: 0.004,
-    sprint100: 0.006,
-    sprint200: 0.013,
-    sprint400: 0.009,
-    hurdles110: 0.006,
-    hurdles400: 0.01,
-    longJump: 0.018,
+    sprint60: 0.028,
+    sprint100: 0.036,
+    sprint200: 0.024,
+    sprint400: 0.016,
+    hurdles110: 0.03,
+    hurdles400: 0.017,
+    longJump: 0.02,
   } as Record<string, number>,
   energySmooth: 0.004,
   energyMash: 0.07,

@@ -4,6 +4,7 @@ import type { Intent, Side } from '../src/game/input.ts'
 import { Meet } from '../src/game/meet.ts'
 import { normalizeSave } from '../src/game/storage.ts'
 import { pose, stagger } from '../src/game/track.ts'
+import { drawsCrowd } from '../src/game/view3d.ts'
 
 function intent(partial: Partial<Intent> = {}): Intent {
   return { stride: null, jump: false, lean: false, holdLeft: 0, holdRight: 0, ...partial }
@@ -64,40 +65,35 @@ async function runSprint(name: string, skilled: boolean, id: EventId): Promise<R
   meet.layout(1280, 720)
   meet.start(id, { setDelay: 0.15 })
   let side: Side = 'left'
-  let nextAt = 0.62
+  let nextAt = skilled ? 0.2 : 0.2
   let t = 0
-  let fellAt: number | null = null
-  let rivalLow = false
-  const limit = skilled ? (id === 'sprint400' ? 130 : id === 'sprint200' ? 60 : 30) : 6
+  const limit = skilled ? (id === 'sprint400' ? 90 : id === 'sprint200' ? 45 : 20) : 6
   while (t < limit && meet.phase !== 'done') {
     let stride: Side | null = null
     if (meet.phase === 'race' && meet.raceTime >= nextAt) {
-      stride = side
-      side = skilled ? (side === 'left' ? 'right' : 'left') : 'left'
-      const push = skilled ? 1 : 0.55
-      nextAt = meet.raceTime + (skilled ? meet.groove * push : 0.16)
+      stride = skilled ? side : 'left'
+      if (skilled) side = side === 'left' ? 'right' : 'left'
+      nextAt = meet.raceTime + 0.2
     }
     meet.update(STEP, intent({ stride }))
-    if (!skilled && meet.down && fellAt === null) fellAt = meet.raceTime
-    if (meet.rivals.some((rival) => rival.down || rival.balance < 0.45)) rivalLow = true
     t += STEP
   }
   if (!skilled) {
-    const ok = fellAt !== null && fellAt < 2.8
+    const ok = meet.traveled < 40 && meet.speed < 8
     return {
       name,
       ok,
-      detail: `fell ${fellAt?.toFixed(2) ?? 'never'} balance ${meet.balance.toFixed(2)} down ${meet.down}`,
+      detail: `traveled ${meet.traveled.toFixed(1)} speed ${meet.speed.toFixed(1)} balance ${meet.balance.toFixed(2)}`,
     }
   }
   const time = meet.result?.time ?? null
   const window =
-    id === 'sprint60' ? time !== null && time > 6 && time < 18
-    : id === 'sprint200' ? time !== null && time > 18 && time < 55
-    : id === 'sprint400' ? time !== null && time > 40 && time < 120
-    : time !== null && time > 10 && time < 24
+    id === 'sprint60' ? time !== null && time > 4.5 && time < 9.5
+    : id === 'sprint200' ? time !== null && time > 12 && time < 32
+    : id === 'sprint400' ? time !== null && time > 28 && time < 75
+    : time !== null && time > 7.5 && time < 13.2
   const placeOk = /^(1st|2nd|3rd|4th)$/.test(meet.placeLabel)
-  const rivalsOk = meet.rivals.length === 3 && (id === 'sprint100' ? rivalLow : true)
+  const rivalsOk = meet.rivals.length === 3
   const ok = meet.phase === 'done' && window && !meet.down && placeOk && rivalsOk
   const rivals = meet.rivals.map((rival) => `${rival.name} ${rival.down ? 'down' : rival.balance.toFixed(2)}`).join(', ')
   return {
@@ -112,16 +108,16 @@ async function runHurdles(id: 'hurdles110' | 'hurdles400'): Promise<Run> {
   meet.layout(1280, 720)
   meet.start(id, { setDelay: 0.15 })
   let side: Side = 'left'
-  let nextAt = 0.62
+  let nextAt = 0.2
   let t = 0
-  const limit = id === 'hurdles400' ? 100 : 28
+  const limit = id === 'hurdles400' ? 80 : 22
   while (t < limit && meet.phase !== 'done') {
     let stride: Side | null = null
     let jump = false
     if (meet.phase === 'race' && meet.footDown && meet.raceTime >= nextAt) {
       stride = side
       side = side === 'left' ? 'right' : 'left'
-      nextAt = meet.raceTime + meet.groove
+      nextAt = meet.raceTime + 0.2
     }
     const next = meet.nextHurdleDistance()
     if (meet.phase === 'race' && meet.canJump && next !== null && meet.speed > 2.5) {
@@ -134,7 +130,7 @@ async function runHurdles(id: 'hurdles110' | 'hurdles400'): Promise<Run> {
     t += STEP
   }
   const time = meet.result?.time ?? null
-  const timeCap = id === 'hurdles400' ? 130 : 32
+  const timeCap = id === 'hurdles400' ? 70 : 16
   const ok =
     meet.phase === 'done' &&
     time !== null &&
@@ -154,7 +150,7 @@ async function runJump(): Promise<Run> {
   meet.layout(1280, 720)
   meet.start('longJump')
   let side: Side = 'left'
-  let nextAt = 0.62
+  let nextAt = 0.2
   let t = 0
   let jumped = false
   while (t < 24 && meet.phase !== 'done') {
@@ -183,48 +179,45 @@ async function runJump(): Promise<Run> {
 }
 
 async function runRhythm(): Promise<Run> {
-  const even = await sample('sprint100', 'even', 10)
-  const mash = await sample('sprint100', 'mash', 10)
-  const late = await sample('sprint100', 'late', 8)
-  const ok = even.traveled > mash.traveled + 8 && (late.down || late.hops > 2 || late.traveled < even.traveled * 0.75)
+  const fast = await sample('sprint100', 0.2, 6)
+  const slow = await sample('sprint100', 0.5, 6)
+  const ok = fast.traveled > slow.traveled + 12 && fast.speed > 9 && fast.speed > slow.speed + 3 && !fast.down
   return {
-    name: 'even rhythm beats mash',
+    name: 'five per second beats two',
     ok,
-    detail: `even ${even.traveled.toFixed(1)}m ${even.speed.toFixed(1)} mash ${mash.traveled.toFixed(1)}m ${mash.speed.toFixed(1)} late hops ${late.hops} down ${late.down} ${late.traveled.toFixed(1)}m`,
+    detail: `5/s ${fast.traveled.toFixed(1)}m ${fast.speed.toFixed(1)} 2/s ${slow.traveled.toFixed(1)}m ${slow.speed.toFixed(1)}`,
   }
 }
 
 async function runEnergy(): Promise<Run> {
-  const even = await sample('sprint400', 'even', 36)
-  const mash = await sample('sprint400', 'mash', 36)
-  const ok = even.traveled > mash.traveled + 15 && even.energy > mash.energy + 0.15
+  const fast = await sample('sprint400', 0.2, 12)
+  const slow = await sample('sprint400', 0.5, 12)
+  const ok = fast.traveled > slow.traveled + 20 && fast.energy < 0.85 && fast.energy > 0.15 && fast.speed > 8
   return {
     name: '400m energy',
     ok,
-    detail: `even ${even.traveled.toFixed(0)}m energy ${even.energy.toFixed(2)} mash ${mash.traveled.toFixed(0)}m energy ${mash.energy.toFixed(2)}`,
+    detail: `fast ${fast.traveled.toFixed(0)}m e ${fast.energy.toFixed(2)} v ${fast.speed.toFixed(1)} slow ${slow.traveled.toFixed(0)}m e ${slow.energy.toFixed(2)}`,
   }
 }
 
-async function sample(id: EventId, mode: 'even' | 'mash' | 'late', seconds: number) {
+async function sample(id: EventId, interval: number, seconds: number) {
   const meet = new Meet()
   meet.layout(1280, 720)
   meet.start(id, { setDelay: 0.1 })
   let side: Side = 'left'
-  let nextAt = mode === 'mash' ? 0.16 : mode === 'late' ? 1.05 : 0.64
+  let nextAt = interval
   let t = 0
-  while (t < seconds + 2 && meet.phase !== 'done' && meet.raceTime < seconds) {
+  while (t < seconds + 2 && meet.phase !== 'done' && (meet.phase !== 'race' || meet.raceTime < seconds)) {
     let stride: Side | null = null
     if (meet.phase === 'race' && meet.raceTime >= nextAt) {
       stride = side
       side = side === 'left' ? 'right' : 'left'
-      if (mode === 'even') nextAt = meet.raceTime + meet.groove
-      else if (mode === 'mash') nextAt = meet.raceTime + 0.16
-      else nextAt = meet.raceTime + meet.groove * 1.75
+      nextAt = meet.raceTime + interval
     }
     meet.update(STEP, intent({ stride }))
     t += STEP
   }
-  return { traveled: meet.traveled, speed: meet.speed, energy: meet.energy, hops: meet.player.hops, down: meet.down }
+  return { traveled: meet.traveled, speed: meet.speed, energy: meet.energy, down: meet.down }
 }
 
 async function runOval(): Promise<Run> {
@@ -232,11 +225,17 @@ async function runOval(): Promise<Run> {
   const bend = pose('half', 0, 40)
   const lap = pose('lap', 0, 100)
   const gap = stagger('lap', 3)
-  const ok = Math.abs(home.heading) < 0.2 && Math.abs(bend.heading) > 0.45 && Math.abs(lap.heading) > 0.4 && gap > 8
+  const later = pose('lap', 0, 250)
+  const ok =
+    !drawsCrowd &&
+    Math.abs(home.heading) < 0.2 &&
+    Math.abs(bend.heading) > 0.45 &&
+    Math.abs(lap.heading - later.heading) > 0.8 &&
+    gap > 8
   return {
     name: 'oval path',
     ok,
-    detail: `straight ${home.heading.toFixed(2)} bend ${bend.heading.toFixed(2)} lap ${lap.heading.toFixed(2)} stagger ${gap.toFixed(1)}`,
+    detail: `crowd ${drawsCrowd} straight ${home.heading.toFixed(2)} bend ${bend.heading.toFixed(2)} lap ${lap.heading.toFixed(2)} later ${later.heading.toFixed(2)} stagger ${gap.toFixed(1)}`,
   }
 }
 

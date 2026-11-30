@@ -257,6 +257,15 @@ canvas {
 #energy-fill[data-level="warn"] { background: #d89a1a; }
 #energy-fill[data-level="bad"] { background: #c6533e; }
 
+.cadence {
+  margin: 0;
+  min-width: 3.2rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.cadence small { display: block; font-size: 0.68rem; letter-spacing: 0.06em; color: #6a6156; }
+
 .arrow span {
   position: absolute;
   bottom: 10px;

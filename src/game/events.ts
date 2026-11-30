@@ -50,7 +50,7 @@ export const EVENTS: readonly EventInfo[] = [
   {
     id: 'sprint100',
     name: '100m',
-    blurb: 'Even strides. Faster taps do not help.',
+    blurb: 'Alternate faster to build speed.',
     distance: 100,
     falseStart: true,
     kind: 'time',

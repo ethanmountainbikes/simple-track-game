@@ -43,9 +43,9 @@ const FIELD: Array<{
   style: AiProfile['style']
   mistakeEvery: number
 }> = [
-  { name: 'Nia Cole', look: 2, strength: 0.96, push: 1.02, style: 'clean', mistakeEvery: 40 },
-  { name: 'Omar Lind', look: 4, strength: 0.9, push: 0.7, style: 'wild', mistakeEvery: 6 },
-  { name: 'Priya Sen', look: 6, strength: 0.88, push: 1.08, style: 'clean', mistakeEvery: 40 },
+  { name: 'Nia Cole', look: 2, strength: 0.98, push: 4.55, style: 'clean', mistakeEvery: 40 },
+  { name: 'Omar Lind', look: 4, strength: 0.9, push: 3.5, style: 'wild', mistakeEvery: 8 },
+  { name: 'Priya Sen', look: 6, strength: 0.92, push: 4.05, style: 'clean', mistakeEvery: 40 },
 ]
 
 /**
@@ -166,6 +166,10 @@ export class Meet {
 
   get energy() {
     return this.player.energy
+  }
+
+  get cadence() {
+    return this.player.cadence
   }
 
   get traveled() {
@@ -429,8 +433,7 @@ export class Meet {
       const burst =
         ai.style === 'wild' && ai.attempts > 4 && (ai.attempts % ai.mistakeEvery === 0 || ai.attempts % ai.mistakeEvery === 1)
       stride = burst ? (runner.expectedSide === 'left' ? 'right' : 'left') : runner.expectedSide
-      const tooFast = ai.style === 'wild' && ai.attempts % 5 === 0
-      ai.nextAt = this.raceTime + runner.groove * (burst ? 0.45 : tooFast ? 0.62 : ai.push)
+      ai.nextAt = this.raceTime + 1 / Math.max(2.2, ai.push)
     }
     if (this.event.hurdles && runner.canJump) {
       const next = runner.nextHurdleDistance()

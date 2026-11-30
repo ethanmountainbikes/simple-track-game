@@ -28,16 +28,14 @@ The built site is the `dist/` folder. Any static file server can host it. Pushes
 
 ## How to play
 
-The fast way to run is a relaxed, even stride. About two steps a second. Tapping faster makes you slower.
+Alternate the feet. Speed climbs with cadence. About five steps a second is a full sprint. There is no beat to hit.
 
-- `←` and `→` are the two feet. Alternate them on the beat.
-- The first steps after the gun are slower. Wait for the shot.
-- Holding a foot key leans you and costs speed.
-- `↓` leans for the finish, the hurdles, or the board. `↑` jumps.
-- On a touch screen, tap the L and R buttons, or the two halves of the screen. A short tap is a stride.
-- `A` and `D` also stride. A gamepad uses the shoulder buttons as the feet. Rebind either in Settings.
-
-The rhythm bar tracks the real stride. The bright band is the moment that foot should plant. Energy matters on the 200m, 400m, and 400m hurdles. An even stride spends little. Mashing empties it and the runner fades. 200m and 400m run the oval, with a bend. 60m, 100m, and the 110m hurdles stay on the straight. Settings has a camera-distance slider. Pinch the screen to change it too.
+- `←` and `→` are the two feet. The L and R buttons and the two halves of the screen do the same thing.
+- `A` and `D` also stride. A gamepad uses the shoulder buttons. Rebind them in Settings.
+- `↑` jumps. `↓` leans. Holding a foot down leans you too.
+- Energy drains as you run, more on the 200m and 400m. Empty energy fades your top speed.
+- 200m and 400m follow the oval. The camera yaws with the bend. 60m, 100m, and the 110m hurdles stay on the straight.
+- Settings has a camera-distance slider. Pinch to change it too. The stands are empty.
 
 `R` restarts the event. `Esc` or Exit returns to the meet. `M` toggles sound. The sounds are synthesized in the browser.
 

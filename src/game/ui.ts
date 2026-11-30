@@ -12,7 +12,6 @@ import {
 import { EVENTS, RACE_DAY, type EventId, type MenuId } from './events.ts'
 import { LOOKS, nextHair, resolveLook, type Hair } from './looks.ts'
 import type { Meet } from './meet.ts'
-import { tune } from './tune.ts'
 import { bestFor, loadSave, writeSave, type Save } from './storage.ts'
 
 export type UiHandlers = {
@@ -158,21 +157,7 @@ export class Ui {
   }
 
   private syncRhythm(meet: Meet) {
-    const ratio = meet.groove > 0 ? meet.sinceStep / meet.groove : 0
-    const span = tune.rhythmSpan
-    const pip = document.querySelector<HTMLElement>('#rhythm-pip')
-    const zone = document.querySelector<HTMLElement>('#rhythm-zone')
     const fill = document.querySelector<HTMLElement>('#balance-fill')
-    if (pip) {
-      pip.style.left = `${Math.max(0, Math.min(1, ratio / span)) * 100}%`
-      pip.classList.toggle('hot', Math.abs(ratio - 1) <= meet.zoneHalf && meet.phase === 'race')
-    }
-    if (zone) {
-      const width = (meet.zoneHalf * 2) / span
-      const center = 1 / span
-      zone.style.left = `${(center - width / 2) * 100}%`
-      zone.style.width = `${width * 100}%`
-    }
     if (fill) {
       fill.style.width = `${meet.balance * 100}%`
       fill.dataset.level = meet.balance > 0.66 ? 'good' : meet.balance > 0.38 ? 'warn' : 'bad'
@@ -182,9 +167,8 @@ export class Ui {
       energy.style.width = `${meet.energy * 100}%`
       energy.dataset.level = meet.energy > 0.45 ? 'good' : meet.energy > 0.18 ? 'warn' : 'bad'
     }
-    const due = meet.phase === 'race' && Math.abs(ratio - 1) < meet.zoneHalf + 0.05
-    document.querySelector('#arrow-left')?.classList.toggle('due', due && meet.player.expectedSide === 'left')
-    document.querySelector('#arrow-right')?.classList.toggle('due', due && meet.player.expectedSide === 'right')
+    const cadence = document.querySelector('#cadence')
+    if (cadence) cadence.innerHTML = `${meet.cadence.toFixed(1)}<small> /s</small>`
     const coach = document.querySelector<HTMLElement>('#coach')
     if (coach) {
       const show =

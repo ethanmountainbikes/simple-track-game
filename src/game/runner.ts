@@ -105,9 +105,11 @@ export class Runner {
   energy = 1
   leaning = 0
   hops = 0
-  /** Speed a clean stride is currently holding. Mashing lowers it. */
+  /** Speed the current cadence is holding. */
   carried = 0
-  groove = tune.driveCadence
+  /** Steps per second. This is what the taps set, not a beat to hit. */
+  cadence = 0
+  groove = 0.2
   sinceStep = 0
   speed = 0
   down = false
@@ -141,7 +143,6 @@ export class Runner {
   private airTime = 0
   private leftGround = false
   private wasOffGround = false
-  private landingGrace = false
   private jumpLock = 0
   private buckleSide: Side | null = null
   private buckleUntil = 0
@@ -226,7 +227,8 @@ export class Runner {
     this.leaning = 0
     this.hops = 0
     this.carried = 0
-    this.groove = tune.driveCadence
+    this.cadence = 0
+    this.groove = 0.2
     this.sinceStep = 0
     this.speed = 0
     this.down = false
@@ -253,7 +255,6 @@ export class Runner {
     this.airTime = 0
     this.leftGround = false
     this.wasOffGround = false
-    this.landingGrace = false
     this.jumpLock = 0
     this.buckleSide = null
     this.buckleUntil = 0
@@ -309,7 +310,7 @@ export class Runner {
     this.stun = Math.max(0, this.stun - dt)
     if (this.airPose) this.airTime += dt
     if (live && !this.finished) {
-      this.updateGroove(dt)
+      this.coast(dt)
       this.applyHold(intent, dt)
       this.drainEnergy(dt)
       if (intent.lean) this.applyLean(dt)
@@ -333,117 +334,46 @@ export class Runner {
       return
     }
 
-    const dt = this.steps === 0 ? this.raceTime : this.raceTime - this.lastStepAt
-    const ratio = dt / Math.max(0.05, this.groove)
-    const drive = this.steps < 3
-    const perfect = drive ? 0.2 : 0.12
-    const rushedCut = drive ? 0.62 : 0.78
-    const plant = this.plantKind(side)
-    let rating: Rating
-    let quality: number
-
-    if (this.landingGrace) {
-      this.landingGrace = false
-      rating = ratio < 1.4 && ratio > 0.72 ? 'smooth' : ratio <= 0.72 ? 'rushed' : 'late'
-      quality = rating === 'smooth' ? 0.9 : 0.12
-      if (rating !== 'smooth') this.balance -= tune.balance.late * 0.4
-    } else if (ratio < rushedCut) {
-      rating = 'rushed'
-      quality = 0
-      this.balance -= drive ? tune.balance.rushed * 1.15 : tune.balance.rushed
-      this.buckle(side, 0.16)
-      this.addSpin(tune.stumbleSpin * 0.45)
-    } else if (ratio < 1 - perfect) {
-      rating = 'quick'
-      quality = 0.42
-      this.balance -= 0.04
-    } else if (ratio <= 1 + perfect) {
-      rating = 'smooth'
-      quality = 1
-      this.balance += tune.balance.smooth
-    } else if (ratio <= 1 + perfect + 0.28) {
-      rating = 'good'
-      quality = 0.62
-    } else {
-      rating = 'late'
-      quality = ratio > 1.8 ? 0.08 : 0.28
-      this.balance -= tune.balance.late * (ratio > 1.8 ? 1.4 : 0.8)
-    }
-
-    if (plant === 'front' && rating !== 'rushed' && rating !== 'smooth') {
-      rating = 'hop'
-      quality = Math.min(quality, 0.22)
-      this.hops += 1
-      this.balance -= 0.05
-    } else if (plant === 'under' && rating === 'smooth') {
-      quality = 1
-    }
-
-    // A fast tap never pulls the groove shorter. A broken step only slows it.
-    if (rating === 'rushed' || rating === 'hop' || rating === 'late') {
-      this.groove = Math.min(tune.driveCadence, this.groove + 0.025)
-    }
-
-    if (this.down && (rating === 'smooth' || rating === 'good' || rating === 'quick')) {
-      this.balance += tune.balance.recover
-      const torso = this.ragdoll.torso
-      Matter.Body.setAngularVelocity(torso, torso.angularVelocity - normAngle(torso.angle) * 0.14)
-    }
-
-    this.balance = clamp01(this.balance)
+    const dt = this.steps === 0 ? 0.28 : Math.max(0.07, this.raceTime - this.lastStepAt)
+    const instant = 1 / dt
+    this.cadence = this.steps === 0 ? Math.min(3.4, instant) : this.cadence * 0.4 + instant * 0.6
+    this.cadence = Math.min(6.4, this.cadence)
+    this.groove = 1 / Math.max(1.6, this.cadence)
     this.expected = side === 'left' ? 'right' : 'left'
     this.stance = side
     this.steps += 1
     this.lastStepAt = this.raceTime
     this.poseT = 0
-    this.rating = rating
-    this.ratingUntil = this.raceTime + 0.45
+    this.rating = 'smooth'
+    this.ratingUntil = this.raceTime + 0.2
     if (this.reaction === null) this.reaction = this.raceTime
+    this.balance = clamp01(this.balance + 0.02)
 
-    const fade = this.fadeFactor()
-    const cap = tune.maxSpeed * fade
-    let hop = tune.stepHop * (rating === 'smooth' ? 0.55 : 0.3)
-    if (rating === 'rushed') {
-      this.carried = Math.max(0, this.carried - 1.8)
-      hop = tune.hopPop
-      this.energy = clamp01(this.energy - tune.energyMash)
-    } else if (rating === 'hop') {
-      this.carried = Math.max(0, this.carried - 0.7)
-      hop = tune.hopPop
-      this.energy = clamp01(this.energy - tune.energyMash * 0.35)
-    } else {
-      const add = (rating === 'smooth' ? 1.45 : rating === 'good' ? 0.85 : 0.35) * this.strength * quality
-      this.carried = Math.min(cap, this.carried + add)
-      this.energy = clamp01(this.energy - (rating === 'smooth' ? tune.energySmooth : 0.01))
-    }
-    if (this.down) this.carried *= 0.4
+    const target = this.speedTarget()
+    const climb = this.steps < 5 ? 0.5 : 0.72
+    this.carried = Math.min(target, this.carried + Math.max(0.55, (target - this.carried) * climb))
+    if (this.down) this.carried *= 0.45
     const gap = this.carried - this.speed
-    this.boost(gap > 0 ? gap : gap * 0.65, this.footDown ? hop : 0)
-
-    if (rating === 'smooth') this.sounds.push('smooth')
-    else if (rating === 'rushed' || rating === 'hop') this.sounds.push('stumble')
-    else this.sounds.push('step')
-
-    if (this.footDown && quality > 0.4) {
+    this.boost(gap > 0 ? gap : gap * 0.35, this.footDown ? 0.16 : 0)
+    this.sounds.push('step')
+    if (this.footDown) {
       const foot = footPoint(side === 'left' ? this.ragdoll.shinL : this.ragdoll.shinR)
       this.spawnDust(foot.x, this.groundY)
     }
   }
 
-  private updateGroove(dt: number) {
-    const target = this.steps < 3
-      ? tune.driveCadence
-      : tune.cruiseCadence + (tune.driveCadence - tune.cruiseCadence) * (1 - clamp01(this.speed / 6.5))
-    const goal = Math.max(tune.minCadence, target)
-    this.groove += (goal - this.groove) * Math.min(1, dt * 0.45)
+  private speedTarget() {
+    const c = Math.min(this.cadence, 5.4)
+    const raw = 1.4 + c * 2.18
+    return raw * this.fadeFactor() * this.strength
   }
 
-  private plantKind(side: Side): 'under' | 'front' | 'back' {
-    const foot = footPoint(side === 'left' ? this.ragdoll.shinL : this.ragdoll.shinR)
-    const dx = pxToM(foot.x - this.ragdoll.torso.position.x)
-    if (dx > 0.16) return 'front'
-    if (dx < -0.32) return 'back'
-    return 'under'
+  private coast(dt: number) {
+    if (this.sinceStep > 0.38) {
+      this.cadence = Math.max(0, this.cadence - dt * 2.4)
+      this.carried = Math.max(0, this.carried - dt * 4.2)
+      this.groove = this.cadence > 1 ? 1 / this.cadence : 0.45
+    }
   }
 
   private fadeFactor() {
@@ -475,21 +405,22 @@ export class Runner {
   }
 
   private drainEnergy(dt: number) {
+    if (this.speed < 0.6 && this.cadence < 0.4) return
     const id = this.event?.id ?? 'sprint100'
-    const base = tune.energyDrain[id] ?? 0.008
-    this.energy = clamp01(this.energy - base * dt)
-    const pacing = id === 'sprint400' || id === 'hurdles400' || id === 'sprint200'
-    const easing = this.sinceStep > this.groove * 1.02 && this.sinceStep < this.groove * 1.4 && this.speed < 7.2
-    if (pacing && easing) this.energy = clamp01(this.energy + tune.energyRecover * dt)
+    const base = tune.energyDrain[id] ?? 0.02
+    const effort = base + this.cadence * 0.0022
+    this.energy = clamp01(this.energy - effort * dt)
+    const easing = (id === 'sprint400' || id === 'hurdles400') && this.cadence < 3.1 && this.cadence > 0.8
+    if (easing) this.energy = clamp01(this.energy + tune.energyRecover * 0.45 * dt)
   }
 
   private stumble(side: Side) {
-    this.balance = clamp01(this.balance - tune.balance.sameSide)
+    this.balance = clamp01(this.balance - 0.1)
+    this.cadence *= 0.8
+    this.carried *= 0.86
     this.rating = 'stumble'
-    this.ratingUntil = this.raceTime + 0.55
-    this.buckle(side, 0.34)
-    this.addSpin(tune.stumbleSpin)
-    this.groove = Math.min(tune.cadenceSlow, this.groove + 0.03)
+    this.ratingUntil = this.raceTime + 0.35
+    this.buckle(side, 0.16)
     this.sounds.push('stumble')
   }
 
@@ -613,7 +544,6 @@ export class Runner {
     this.canJump = this.footDown && this.jumpLock <= 0 && !this.down && this.phase === 'race'
 
     if (this.wasOffGround && this.footDown && (this.phase === 'race' || this.phase === 'flight')) {
-      this.landingGrace = true
     }
     this.wasOffGround = !this.footDown
 
@@ -634,8 +564,8 @@ export class Runner {
       this.checkRunThrough()
     }
 
-    if (!this.down && (this.rating === 'smooth' || this.rating === 'good') && this.sinceStep < this.groove * 1.3) {
-      if (this.speed < this.carried * 0.94) this.boost((this.carried - this.speed) * 0.45, 0)
+    if (!this.down && this.sinceStep < 0.42 && this.carried > 0.4) {
+      if (this.speed < this.carried * 0.96) this.boost((this.carried - this.speed) * 0.55, 0)
     }
 
     if (!this.down && this.phase === 'race' && this.sinceStep > this.groove * 1.4) {
