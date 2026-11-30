@@ -2,7 +2,11 @@ import { ACTIONS, cloneBindings, type Bindings } from './bindings.ts'
 import type { EventId } from './events.ts'
 import type { Hair } from './looks.ts'
 
+/** Bumping this drops every stored personal best and leaves the other settings. */
+const SAVE_VERSION = 2
+
 export type Save = {
+  version: number
   marks: Partial<Record<EventId, number>>
   seenHowTo: boolean
   muted: boolean
@@ -18,6 +22,7 @@ const HAIR: readonly Hair[] = ['crop', 'buzz', 'ponytail', 'braids', 'shaved', '
 
 function empty(): Save {
   return {
+    version: SAVE_VERSION,
     marks: {},
     seenHowTo: false,
     muted: false,
@@ -33,26 +38,19 @@ export function normalizeSave(parsed: Partial<Save> | null | undefined): Save {
   const base = empty()
   if (!parsed) return base
   const marks: Partial<Record<EventId, number>> = { ...base.marks }
-  if (parsed.marks && typeof parsed.marks === 'object') {
+  const current = parsed.version === SAVE_VERSION
+  if (current && parsed.marks && typeof parsed.marks === 'object') {
     for (const [id, value] of Object.entries(parsed.marks)) {
       const number = numberOrNull(value)
       if (number != null) marks[id as EventId] = number
     }
-  }
-  const legacy: Array<[EventId, unknown]> = [
-    ['sprint100', (parsed as { sprint100?: unknown }).sprint100],
-    ['hurdles110', (parsed as { hurdles110?: unknown }).hurdles110],
-    ['longJump', (parsed as { longJump?: unknown }).longJump],
-  ]
-  for (const [id, value] of legacy) {
-    const number = numberOrNull(value)
-    if (number != null && marks[id] == null) marks[id] = number
   }
   const hair = HAIR.find((style) => style === parsed.hair) ?? null
   const camera = typeof parsed.cameraScale === 'number' && parsed.cameraScale >= 0.62 && parsed.cameraScale <= 1.85
     ? parsed.cameraScale
     : 1
   return {
+    version: SAVE_VERSION,
     marks,
     seenHowTo: parsed.seenHowTo === true,
     muted: parsed.muted === true,
@@ -82,7 +80,9 @@ export function loadSave(): Save {
     const raw = localStorage.getItem(KEY)
     if (!raw) return empty()
     const parsed = JSON.parse(raw) as Partial<Save>
-    return normalizeSave(parsed)
+    const save = normalizeSave(parsed)
+    if (parsed.version !== SAVE_VERSION) writeSave(save)
+    return save
   } catch {
     return empty()
   }

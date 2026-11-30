@@ -62,8 +62,8 @@ export function createView(meet: Meet, cssW: number, cssH: number, dpr: number):
 }
 
 export function drawStadium(ctx: CanvasRenderingContext2D, view: View, meet: Meet) {
-  const from = -7
-  const to = 18
+  const from = -8
+  const to = 22
   const far = LANES * LANE_WIDTH
 
   drawRibbon(ctx, view, from, to, far + 0.15, far + 1.7, '#6a2030', 0.01)
@@ -73,10 +73,11 @@ export function drawStadium(ctx: CanvasRenderingContext2D, view: View, meet: Mee
     const lat = lane * LANE_WIDTH
     const shade = lane % 2 === 0 ? '#17191e' : '#101216'
     drawRibbon(ctx, view, from, to, lat - LANE_WIDTH * 0.5, lat + LANE_WIDTH * 0.5, shade, 0.02)
-    drawLine(ctx, view, from, to, lat - LANE_WIDTH * 0.5, '#f7f4ef', 0.09)
-    drawLine(ctx, view, from, to, lat + LANE_WIDTH * 0.5, '#f7f4ef', 0.09)
+    drawDashedLine(ctx, view, meet, from, to, lat - LANE_WIDTH * 0.5, '#f7f4ef', 0.09)
+    drawDashedLine(ctx, view, meet, from, to, lat + LANE_WIDTH * 0.5, '#f7f4ef', 0.09)
   }
-  drawLaneNumbers(ctx, view)
+  drawFlow(ctx, view, meet, from, to)
+  drawLaneNumbers(ctx, view, meet)
   drawStartFinish(ctx, view, meet)
 }
 
@@ -183,15 +184,53 @@ function drawFlags(ctx: CanvasRenderingContext2D, view: View, meet: Meet, from: 
   }
 }
 
-function drawLaneNumbers(ctx: CanvasRenderingContext2D, view: View) {
+function drawDashedLine(
+  ctx: CanvasRenderingContext2D,
+  view: View,
+  meet: Meet,
+  from: number,
+  to: number,
+  lat: number,
+  color: string,
+  width: number,
+) {
+  const period = 2.6
+  const dash = 1.55
+  const start = meet.traveled + from
+  const end = meet.traveled + to
+  for (let d = Math.floor(start / period) * period; d < end; d += period) {
+    const a0 = Math.max(from, d - meet.traveled)
+    const a1 = Math.min(to, d + dash - meet.traveled)
+    if (a1 - a0 < 0.25) continue
+    drawLine(ctx, view, a0, a1, lat, color, width)
+  }
+}
+
+/** World-fixed bands so the surface slides past the runner. */
+function drawFlow(ctx: CanvasRenderingContext2D, view: View, meet: Meet, from: number, to: number) {
+  const start = meet.traveled + from
+  const end = meet.traveled + to
+  const span = LANES * LANE_WIDTH
+  for (let d = Math.ceil(start / 5) * 5; d < end; d += 5) {
+    const along = d - meet.traveled
+    drawRibbon(ctx, view, along, along + 0.55, -0.2, span - 0.2, 'rgba(255,255,255,0.045)', 0.03)
+  }
+}
+
+function drawLaneNumbers(ctx: CanvasRenderingContext2D, view: View, meet: Meet) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  for (let lane = 0; lane < 4; lane++) {
-    const p = view.projectLocal(7, lane * LANE_WIDTH, 0.04)
-    if (!p) continue
-    ctx.fillStyle = 'rgba(244, 241, 234, 0.9)'
-    ctx.font = `800 ${Math.round(Math.min(64, Math.max(18, p.s * 0.95)))}px Trebuchet MS, sans-serif`
-    ctx.fillText(String(lane + 1), p.x, p.y)
+  const marks = [8, 50, 100, 150, 200, 250, 300, 350]
+  for (const mark of marks) {
+    const along = mark - meet.traveled
+    if (along < -6 || along > 20) continue
+    for (let lane = 0; lane < 4; lane++) {
+      const p = view.projectLocal(along, lane * LANE_WIDTH, 0.04)
+      if (!p || p.s < 8) continue
+      ctx.fillStyle = 'rgba(244, 241, 234, 0.9)'
+      ctx.font = `800 ${Math.round(Math.min(64, Math.max(16, p.s * 0.9)))}px Trebuchet MS, sans-serif`
+      ctx.fillText(String(lane + 1), p.x, p.y)
+    }
   }
 }
 

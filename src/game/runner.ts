@@ -15,7 +15,8 @@ import {
   normAngle,
   pxToM,
 } from './math.ts'
-import { createRagdoll, footPoint, standRagdoll, toePoint, type Ragdoll } from './ragdoll.ts'
+import { createRagdoll, footPoint, placeInBlocks, standRagdoll, toePoint, type Ragdoll } from './ragdoll.ts'
+import { stagger } from './track.ts'
 import { limb, tune } from './tune.ts'
 
 export type Phase =
@@ -82,6 +83,22 @@ const NEUTRAL: Pose = {
   rKnee: 0.12,
   lArm: 0.08,
   rArm: -0.08,
+}
+
+function blockPose(tucked: boolean): Pose {
+  if (tucked) return { lHip: 0.5, rHip: -0.62, lKnee: 1.4, rKnee: 1.5, lArm: 0.9, rArm: 0.82 }
+  return { lHip: 0.28, rHip: -0.36, lKnee: 1.05, rKnee: 1.15, lArm: 0.62, rArm: 0.55 }
+}
+
+function mixPose(a: Pose, b: Pose, t: number): Pose {
+  return {
+    lHip: lerp(a.lHip, b.lHip, t),
+    rHip: lerp(a.rHip, b.rHip, t),
+    lKnee: lerp(a.lKnee, b.lKnee, t),
+    rKnee: lerp(a.rKnee, b.rKnee, t),
+    lArm: lerp(a.lArm, b.lArm, t),
+    rArm: lerp(a.rArm, b.rArm, t),
+  }
 }
 
 /**
@@ -183,7 +200,8 @@ export class Runner {
 
   reset(event: EventInfo, originX: number, groundY: number) {
     this.event = event
-    this.originX = originX
+    const back = stagger(event.shape, this.lane)
+    this.originX = originX - m(back)
     this.groundY = groundY
     this.engine = Matter.Engine.create({
       gravity: { x: 0, y: GRAVITY_Y, scale: 0.001 },
@@ -191,10 +209,10 @@ export class Runner {
     })
     this.engine.positionIterations = this.ai ? 8 : 12
     this.engine.velocityIterations = this.ai ? 6 : 8
-    this.ragdoll = createRagdoll(originX, groundY)
+    this.ragdoll = createRagdoll(this.originX, groundY)
     const span = Math.max(event.distance, tune.runway + tune.pitLength) + 70
     const width = m(span)
-    const ground = Matter.Bodies.rectangle(originX - m(24) + width / 2, groundY + m(2), width, m(4), {
+    const ground = Matter.Bodies.rectangle(this.originX - m(24) + width / 2, groundY + m(2), width, m(4), {
       isStatic: true,
       friction: 0.06,
       restitution: 0,
@@ -207,12 +225,12 @@ export class Runner {
     ])
 
     this.finishX = originX + m(event.distance)
-    this.boardX = originX + m(tune.runway)
+    this.boardX = this.originX + m(tune.runway)
     this.hurdles = []
     if (event.hurdles) {
       for (let i = 0; i < event.hurdles.count; i++) {
         this.hurdles.push({
-          x: originX + m(event.hurdles.first + event.hurdles.gap * i),
+          x: this.originX + m(event.hurdles.first + event.hurdles.gap * i),
           fallen: false,
           cleared: false,
           angle: 0,
@@ -316,6 +334,7 @@ export class Runner {
       if (intent.lean) this.applyLean(dt)
       if (intent.jump) this.tryJump()
       if (intent.stride) this.onStride(intent.stride)
+      this.strainPace(dt)
     }
 
     this.poseT = Math.min(1, this.poseT + dt / Math.max(0.1, this.groove * 0.8))
@@ -337,7 +356,7 @@ export class Runner {
     const dt = this.steps === 0 ? 0.28 : Math.max(0.07, this.raceTime - this.lastStepAt)
     const instant = 1 / dt
     this.cadence = this.steps === 0 ? Math.min(3.4, instant) : this.cadence * 0.4 + instant * 0.6
-    this.cadence = Math.min(6.4, this.cadence)
+    this.cadence = Math.min(tune.paceMax, this.cadence)
     this.groove = 1 / Math.max(1.6, this.cadence)
     this.expected = side === 'left' ? 'right' : 'left'
     this.stance = side
@@ -347,7 +366,8 @@ export class Runner {
     this.rating = 'smooth'
     this.ratingUntil = this.raceTime + 0.2
     if (this.reaction === null) this.reaction = this.raceTime
-    this.balance = clamp01(this.balance + 0.02)
+    if (this.cadence > tune.paceHigh) this.overPace(side)
+    else this.balance = clamp01(this.balance + (this.cadence >= tune.paceLow ? 0.03 : 0.015))
 
     const target = this.speedTarget()
     const climb = this.steps < 5 ? 0.5 : 0.72
@@ -363,9 +383,26 @@ export class Runner {
   }
 
   private speedTarget() {
-    const c = Math.min(this.cadence, 5.4)
+    const c = Math.min(this.cadence, tune.paceSpeed)
     const raw = 1.4 + c * 2.18
     return raw * this.fadeFactor() * this.strength
+  }
+
+  /** Too fast for the pace band. Balance gives way. Speed is not cut here. */
+  private overPace(side: Side) {
+    const over = this.cadence - tune.paceHigh
+    this.balance = clamp01(this.balance - Math.min(0.1, 0.035 + over * 0.05))
+    this.buckle(side, 0.22)
+    this.addSpin((side === 'left' ? -1 : 1) * tune.stumbleSpin * Math.min(1.5, 0.7 + over))
+    this.rating = 'stumble'
+    this.ratingUntil = this.raceTime + 0.28
+    this.sounds.push('stumble')
+  }
+
+  private strainPace(dt: number) {
+    if (this.cadence <= tune.paceHigh) return
+    const over = this.cadence - tune.paceHigh
+    this.balance = clamp01(this.balance - (0.12 + over * 0.1) * dt)
   }
 
   private coast(dt: number) {
@@ -386,7 +423,7 @@ export class Runner {
     if (age > tune.holdLeanAfter) {
       this.leaning = clamp01((age - tune.holdLeanAfter) / 0.45)
       if (this.speed > 0.4) this.boost(-tune.holdBrake * this.leaning * dt, 0)
-      this.energy = clamp01(this.energy - 0.05 * this.leaning * dt)
+      if (this.speed > 0.7) this.energy = clamp01(this.energy - 0.05 * this.leaning * dt)
     } else {
       this.leaning *= 0.9
     }
@@ -405,7 +442,8 @@ export class Runner {
   }
 
   private drainEnergy(dt: number) {
-    if (this.speed < 0.6 && this.cadence < 0.4) return
+    // Cadence used to keep the bar falling after the runner had already stopped.
+    if (this.speed < 0.7) return
     const id = this.event?.id ?? 'sprint100'
     const base = tune.energyDrain[id] ?? 0.02
     const effort = base + this.cadence * 0.0022
@@ -474,7 +512,10 @@ export class Runner {
 
   private applyMuscles() {
     const drive = this.airPose ? 1.45 : this.frozen() ? 1.2 : this.down ? 0.3 : 0.38 + 0.62 * this.balance
+    const driveOut = this.usesBlocks() && this.phase === 'race' ? clamp01(1 - this.raceTime / 0.55) : 0
     let pose = this.steps === 0 && !this.airPose ? { ...NEUTRAL } : this.gaitPose(this.stance, this.poseT)
+    if (this.inBlocks()) pose = blockPose(this.phase === 'set')
+    else if (driveOut > 0 && this.steps === 0) pose = mixPose(blockPose(true), NEUTRAL, 1 - driveOut)
     if (this.airPose === 'long') {
       pose = this.airTime < 0.26 ? this.tuckPose() : this.longPose()
     } else if (this.airPose === 'hurdle') {
@@ -505,7 +546,13 @@ export class Runner {
 
     const assist =
       (this.frozen() ? 1.35 : this.down ? 0.1 : 0.32 + 0.68 * this.balance) * (this.stun > 0 ? 0.28 : 1)
-    const lean = (this.down ? 0.2 : 0.05 + clamp(this.speed / 10, 0, 1) * 0.12) + this.leaning * 0.42
+    const hot = Math.max(0, this.cadence - tune.paceHigh)
+    const blockLean = this.inBlocks() ? (this.phase === 'set' ? 0.72 : 0.42) : 0.62 * driveOut * (this.steps < 3 ? 1 : 0)
+    const lean =
+      (this.down ? 0.2 : 0.05 + clamp(this.speed / 10, 0, 1) * 0.12) +
+      this.leaning * 0.42 +
+      Math.min(0.4, hot * 0.32) +
+      blockLean
     const err = normAngle(lean - torso.angle)
     torso.torque += err * tune.uprightKp * assist - torso.angularVelocity * tune.uprightKd * assist
   }
@@ -574,7 +621,22 @@ export class Runner {
     }
   }
 
+  private usesBlocks() {
+    return this.event?.kind === 'time'
+  }
+
+  private inBlocks() {
+    return this.usesBlocks() && (this.phase === 'marks' || this.phase === 'set')
+  }
+
   private holdStartLine() {
+    if (this.inBlocks()) {
+      placeInBlocks(this.ragdoll, this.originX, this.groundY, this.phase === 'set')
+      this.down = false
+      this.balance = 1
+      this.speed = 0
+      return
+    }
     const dx = this.originX - this.ragdoll.torso.position.x
     for (const body of this.ragdoll.bodies) {
       Matter.Body.setPosition(body, { x: body.position.x + dx, y: body.position.y })

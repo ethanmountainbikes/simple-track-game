@@ -11,6 +11,17 @@ export const tune = {
   maxSpeed: 12.8,
 
   /**
+   * Pace bar, in steps per second. The gold band is a full sprint.
+   * Under it, speed scales down. Over it, the runner loses balance.
+   * There is no beat window: any alternating rate inside the band is the sprint.
+   */
+  paceLow: 4.35,
+  paceHigh: 5.75,
+  paceMax: 7.2,
+  /** Cadence used for top speed. Above this, mashing does not add speed. */
+  paceSpeed: 5.15,
+
+  /**
    * Seconds between steps. The rewarding groove is a relaxed stride you can
    * keep with two thumbs. Tapping faster than this does not raise the tempo.
    */

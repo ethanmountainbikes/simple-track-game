@@ -61,6 +61,73 @@ export function standRagdoll(ragdoll: Ragdoll, x: number, groundY: number) {
   }
 }
 
+/** Crouch used for "on your marks" and "set". Feet sit back on the pedals, hands on the track. */
+export function placeInBlocks(ragdoll: Ragdoll, x: number, groundY: number, tucked: boolean) {
+  const lean = tucked ? 0.78 : 0.46
+  const hipX = x - m(tucked ? 0.42 : 0.28)
+  const hipY = groundY - m(tucked ? 0.5 : 0.64)
+  const torsoH = m(limb.torsoH)
+  const torsoX = hipX + Math.sin(lean) * (torsoH * 0.42)
+  const torsoY = hipY - Math.cos(lean) * (torsoH * 0.42)
+  setBody(ragdoll.torso, torsoX, torsoY, lean)
+
+  const headDist = torsoH * 0.5 + m(limb.neck) + m(limb.headR) * 0.65
+  setBody(
+    ragdoll.head,
+    hipX + Math.sin(lean) * (torsoH * 0.42 + headDist),
+    hipY - Math.cos(lean) * (torsoH * 0.42 + headDist),
+    lean * 0.45,
+  )
+
+  const shoulderX = torsoX + Math.sin(lean) * (torsoH * 0.46)
+  const shoulderY = torsoY - Math.cos(lean) * (torsoH * 0.46)
+  placeArm(ragdoll.armL, shoulderX - m(0.08), shoulderY, x - m(0.06), groundY - m(0.02))
+  placeArm(ragdoll.armR, shoulderX + m(0.05), shoulderY, x + m(0.01), groundY - m(0.02))
+  placeLeg(ragdoll.thighL, ragdoll.shinL, hipX - m(0.04), hipY, hipX - m(0.62), groundY - m(0.07))
+  placeLeg(ragdoll.thighR, ragdoll.shinR, hipX + m(0.04), hipY, hipX - m(0.16), groundY - m(0.11))
+}
+
+function placeArm(arm: Matter.Body, shoulderX: number, shoulderY: number, handX: number, handY: number) {
+  const length = m(limb.armH)
+  const ang = Math.atan2(-(handX - shoulderX), handY - shoulderY)
+  setBody(arm, shoulderX - Math.sin(ang) * (length / 2), shoulderY + Math.cos(ang) * (length / 2), ang)
+}
+
+function placeLeg(
+  thigh: Matter.Body,
+  shin: Matter.Body,
+  hipX: number,
+  hipY: number,
+  footX: number,
+  footY: number,
+) {
+  const L1 = m(limb.thighH)
+  const L2 = m(limb.shinH)
+  const dx = footX - hipX
+  const dy = footY - hipY
+  const reach = Math.max(8, Math.min(Math.hypot(dx, dy), L1 + L2 - 4))
+  const footAng = Math.atan2(-dx, dy)
+  const cosA = clampUnit((L1 * L1 + reach * reach - L2 * L2) / (2 * L1 * reach))
+  const bend = Math.acos(cosA)
+  const thighAng = footAng - bend
+  const kneeX = hipX - Math.sin(thighAng) * L1
+  const kneeY = hipY + Math.cos(thighAng) * L1
+  const shinAng = Math.atan2(-(footX - kneeX), footY - kneeY)
+  setBody(thigh, hipX - Math.sin(thighAng) * (L1 / 2), hipY + Math.cos(thighAng) * (L1 / 2), thighAng)
+  setBody(shin, kneeX - Math.sin(shinAng) * (L2 / 2), kneeY + Math.cos(shinAng) * (L2 / 2), shinAng)
+}
+
+function clampUnit(value: number) {
+  return Math.max(-1, Math.min(1, value))
+}
+
+function setBody(body: Matter.Body, x: number, y: number, angle: number) {
+  Matter.Body.setPosition(body, { x, y })
+  Matter.Body.setAngle(body, angle)
+  Matter.Body.setVelocity(body, { x: 0, y: 0 })
+  Matter.Body.setAngularVelocity(body, 0)
+}
+
 export function footPoint(shin: Matter.Body) {
   return localPoint(shin.position, shin.angle, 0, m(limb.shinH) / 2)
 }

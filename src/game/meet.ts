@@ -24,17 +24,6 @@ export type MeetResult = {
   place: number | null
 }
 
-const FORM: Record<string, string> = {
-  smooth: 'Smooth',
-  good: 'Good',
-  quick: 'Quick',
-  rushed: 'Rushed',
-  late: 'Late',
-  stumble: 'Stumble',
-  clip: 'Clip',
-  hop: 'Hop',
-}
-
 const FIELD: Array<{
   name: string
   look: number
@@ -331,8 +320,7 @@ export class Meet {
 
     this.updateCamera()
     this.progressLabel = this.describeProgress()
-    this.formLabel =
-      this.player.rating && this.raceTime <= this.player.ratingUntil ? (FORM[this.player.rating] ?? '') : ''
+    this.formLabel = this.paceNote()
     this.placeLabel =
       this.event.kind === 'time' && this.rivals.length > 0 && this.phase !== 'menu' ? ordinal(this.placeOf(this.player)) : ''
   }
@@ -513,6 +501,15 @@ export class Meet {
     }
     this.camX += (targetX - this.camX) * 0.14
     this.camY += (targetY - this.camY) * 0.1
+  }
+
+  private paceNote() {
+    if (this.player.rating === 'clip' && this.raceTime <= this.player.ratingUntil) return 'Clip'
+    if (this.phase !== 'race' && this.phase !== 'flight') return ''
+    if (this.player.cadence > tune.paceHigh) return 'Off balance'
+    if (this.player.cadence < tune.paceLow && this.player.cadence > 0.3) return 'Too slow'
+    if (this.player.cadence >= tune.paceLow) return 'In the zone'
+    return ''
   }
 
   private describeProgress() {

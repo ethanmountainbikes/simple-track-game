@@ -216,25 +216,33 @@ canvas {
   overflow: hidden;
 }
 
-#rhythm-zone {
+.pace-meter { flex: 1.35; }
+
+.pace-lane { height: 16px; overflow: visible; }
+
+#pace-zone {
   position: absolute;
   top: 0;
   bottom: 0;
   background: #f2c14e;
-  border-radius: 999px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 2px #b58116;
 }
 
-#rhythm-pip {
+#pace-mark {
   position: absolute;
-  top: 1px;
-  width: 10px;
-  height: 10px;
-  margin-left: -5px;
-  border-radius: 999px;
+  top: -3px;
+  bottom: -3px;
+  width: 5px;
+  margin-left: -2px;
+  border-radius: 2px;
   background: #1c2430;
+  z-index: 1;
 }
 
-#rhythm-pip.hot { background: #1e4d86; }
+#pace-mark[data-band="sweet"] { background: #1e4d86; }
+#pace-mark[data-band="low"] { background: #6a6156; }
+#pace-mark[data-band="high"] { background: #c6533e; }
 
 #balance-fill {
   display: block;
@@ -257,14 +265,6 @@ canvas {
 #energy-fill[data-level="warn"] { background: #d89a1a; }
 #energy-fill[data-level="bad"] { background: #c6533e; }
 
-.cadence {
-  margin: 0;
-  min-width: 3.2rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.cadence small { display: block; font-size: 0.68rem; letter-spacing: 0.06em; color: #6a6156; }
 
 .arrow span {
   position: absolute;

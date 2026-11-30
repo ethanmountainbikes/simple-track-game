@@ -13,6 +13,7 @@ import { EVENTS, RACE_DAY, type EventId, type MenuId } from './events.ts'
 import { LOOKS, nextHair, resolveLook, type Hair } from './looks.ts'
 import type { Meet } from './meet.ts'
 import { bestFor, loadSave, writeSave, type Save } from './storage.ts'
+import { tune } from './tune.ts'
 
 export type UiHandlers = {
   pick: (id: EventId) => void
@@ -167,8 +168,16 @@ export class Ui {
       energy.style.width = `${meet.energy * 100}%`
       energy.dataset.level = meet.energy > 0.45 ? 'good' : meet.energy > 0.18 ? 'warn' : 'bad'
     }
-    const cadence = document.querySelector('#cadence')
-    if (cadence) cadence.innerHTML = `${meet.cadence.toFixed(1)}<small> /s</small>`
+    const zone = document.querySelector<HTMLElement>('#pace-zone')
+    const mark = document.querySelector<HTMLElement>('#pace-mark')
+    if (zone && mark) {
+      const span = tune.paceMax
+      zone.style.left = `${(tune.paceLow / span) * 100}%`
+      zone.style.width = `${((tune.paceHigh - tune.paceLow) / span) * 100}%`
+      const place = Math.max(0, Math.min(1, meet.cadence / span))
+      mark.style.left = `${place * 100}%`
+      mark.dataset.band = meet.cadence > tune.paceHigh ? 'high' : meet.cadence >= tune.paceLow ? 'sweet' : 'low'
+    }
     const coach = document.querySelector<HTMLElement>('#coach')
     if (coach) {
       const show =

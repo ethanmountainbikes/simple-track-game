@@ -4,6 +4,7 @@ import type { Intent, Side } from '../src/game/input.ts'
 import { Meet } from '../src/game/meet.ts'
 import { normalizeSave } from '../src/game/storage.ts'
 import { pose, stagger, type TrackShape } from '../src/game/track.ts'
+import { tune } from '../src/game/tune.ts'
 import { cameraYaw, drawsCrowd } from '../src/game/view3d.ts'
 
 function intent(partial: Partial<Intent> = {}): Intent {
@@ -30,9 +31,13 @@ runs.push(await runHurdles('hurdles400'))
 runs.push(await runJump())
 runs.push(await runStand())
 runs.push(await runRhythm())
+runs.push(await runPace())
 runs.push(await runEnergy())
 runs.push(await runOval())
 runs.push(await runSettings())
+runs.push(await runStill())
+runs.push(await runBests())
+runs.push(await runBlocks())
 
 let failed = 0
 for (const run of runs) {
@@ -189,6 +194,21 @@ async function runRhythm(): Promise<Run> {
   }
 }
 
+async function runPace(): Promise<Run> {
+  const sweet = await sample('sprint100', 0.2, 5)
+  const slow = await sample('sprint100', 0.5, 5)
+  const hot = await sample('sprint100', 0.12, 2.4)
+  const inZone = sweet.cadence >= tune.paceLow && sweet.cadence <= tune.paceHigh
+  const sweetOk = inZone && sweet.speed > 10 && sweet.balance > 0.7 && !sweet.down
+  const slowOk = slow.cadence < tune.paceLow && slow.speed < sweet.speed - 3 && slow.traveled + 8 < sweet.traveled
+  const hotOk = hot.cadence > tune.paceHigh && (hot.balance < 0.45 || hot.down)
+  return {
+    name: 'pace zone',
+    ok: sweetOk && slowOk && hotOk,
+    detail: `sweet ${sweet.cadence.toFixed(2)}/s ${sweet.speed.toFixed(1)} bal ${sweet.balance.toFixed(2)} slow ${slow.cadence.toFixed(2)}/s ${slow.speed.toFixed(1)} hot ${hot.cadence.toFixed(2)}/s bal ${hot.balance.toFixed(2)} down ${hot.down}`,
+  }
+}
+
 async function runEnergy(): Promise<Run> {
   const fast = await sample('sprint400', 0.2, 12)
   const slow = await sample('sprint400', 0.5, 12)
@@ -217,7 +237,14 @@ async function sample(id: EventId, interval: number, seconds: number) {
     meet.update(STEP, intent({ stride }))
     t += STEP
   }
-  return { traveled: meet.traveled, speed: meet.speed, energy: meet.energy, down: meet.down }
+  return {
+    traveled: meet.traveled,
+    speed: meet.speed,
+    energy: meet.energy,
+    down: meet.down,
+    cadence: meet.cadence,
+    balance: meet.balance,
+  }
 }
 
 async function runOval(): Promise<Run> {
@@ -234,7 +261,8 @@ async function runOval(): Promise<Run> {
     yawDelta('lap', 160, 250) > 0.7 &&
     yawDelta('straight', 10, 70) < 0.08 &&
     headingFollowsTravel('half') &&
-    headingFollowsTravel('lap')
+    headingFollowsTravel('lap') &&
+    lapCloses()
   const ok =
     !drawsCrowd &&
     yawOk &&
@@ -247,6 +275,25 @@ async function runOval(): Promise<Run> {
     ok,
     detail: `crowd ${drawsCrowd} yaw ${yawOk} straight ${home.heading.toFixed(2)} bend ${bend.heading.toFixed(2)} lap ${lap.heading.toFixed(2)} later ${later.heading.toFixed(2)}`,
   }
+}
+
+function lapCloses() {
+  const start = pose('lap', 0, 0)
+  const finish = pose('lap', 0, 400)
+  const same = Math.hypot(start.x - finish.x, start.y - finish.y) < 0.2
+  let straight = false
+  let back = false
+  let bendA = false
+  let bendB = false
+  for (let traveled = 0; traveled <= 400; traveled += 10) {
+    const heading = pose('lap', 0, traveled).heading
+    const wrapped = Math.atan2(Math.sin(heading), Math.cos(heading))
+    if (Math.abs(wrapped) < 0.25) straight = true
+    if (Math.abs(Math.abs(wrapped) - Math.PI) < 0.25) back = true
+    if (wrapped > 0.7 && wrapped < 2.2) bendA = true
+    if (wrapped < -0.7 && wrapped > -2.2) bendB = true
+  }
+  return same && straight && back && bendA && bendB
 }
 
 function headingFollowsTravel(shape: TrackShape) {
@@ -278,6 +325,107 @@ function angleGap(a: number, b: number) {
   while (d > Math.PI) d -= Math.PI * 2
   while (d < -Math.PI) d += Math.PI * 2
   return Math.abs(d)
+}
+
+async function runStill(): Promise<Run> {
+  const meet = new Meet()
+  meet.layout(1280, 720)
+  meet.start('sprint100', { setDelay: 0.05 })
+  let t = 0
+  while (meet.phase !== 'race' && t < 4) {
+    meet.update(STEP, intent())
+    t += STEP
+  }
+  const beforeGun = meet.energy
+  for (let i = 0; i < 120; i++) meet.update(STEP, intent())
+  const stood = meet.energy
+  let side: Side = 'left'
+  let nextAt = meet.raceTime
+  for (let i = 0; i < 180; i++) {
+    let stride: Side | null = null
+    if (meet.raceTime >= nextAt) {
+      stride = side
+      side = side === 'left' ? 'right' : 'left'
+      nextAt = meet.raceTime + 0.2
+    }
+    meet.update(STEP, intent({ stride }))
+  }
+  const ran = meet.energy
+  let guard = 0
+  while (meet.speed > 0.7 && guard < 400) {
+    meet.update(STEP, intent())
+    guard += 1
+  }
+  const atRest = meet.energy
+  for (let i = 0; i < 150; i++) meet.update(STEP, intent())
+  const later = meet.energy
+  const ok =
+    beforeGun > 0.995 &&
+    stood > 0.995 &&
+    ran < stood - 0.02 &&
+    meet.speed < 0.7 &&
+    later > atRest - 0.004
+  return {
+    name: 'energy only while moving',
+    ok,
+    detail: `gun ${beforeGun.toFixed(3)} stood ${stood.toFixed(3)} ran ${ran.toFixed(3)} rest ${atRest.toFixed(3)} later ${later.toFixed(3)} v ${meet.speed.toFixed(2)}`,
+  }
+}
+
+async function runBests(): Promise<Run> {
+  const bindings = cloneBindings()
+  bindings.keys.left = 'KeyF'
+  const wiped = normalizeSave({
+    version: 1,
+    marks: { sprint100: 9.4, sprint400: 48, longJump: 7.1 },
+    sprint100: 11,
+    cameraScale: 1.33,
+    look: 3,
+    hair: 'braids',
+    muted: true,
+    seenCoach: true,
+    bindings,
+  } as Partial<ReturnType<typeof normalizeSave>>)
+  const kept = normalizeSave({
+    version: 2,
+    marks: { sprint60: 7.2 },
+    cameraScale: 1.1,
+    bindings,
+  })
+  const ok =
+    Object.keys(wiped.marks).length === 0 &&
+    wiped.version === 2 &&
+    Math.abs(wiped.cameraScale - 1.33) < 0.001 &&
+    wiped.look === 3 &&
+    wiped.hair === 'braids' &&
+    wiped.muted &&
+    actionForKey('KeyF', wiped.bindings) === 'left' &&
+    kept.marks.sprint60 === 7.2 &&
+    kept.version === 2
+  return {
+    name: 'personal bests reset',
+    ok,
+    detail: `wiped ${Object.keys(wiped.marks).length} camera ${wiped.cameraScale.toFixed(2)} hair ${wiped.hair} kept ${kept.marks.sprint60 ?? 'none'}`,
+  }
+}
+
+async function runBlocks(): Promise<Run> {
+  const meet = new Meet()
+  meet.layout(1280, 720)
+  meet.start('sprint100', { setDelay: 0.35 })
+  let t = 0
+  let setAngle = 0
+  while (t < 2.4) {
+    meet.update(STEP, intent())
+    if (meet.phase === 'set') setAngle = Math.abs(meet.ragdoll.torso.angle)
+    t += STEP
+  }
+  const ok = setAngle > 0.55 && (meet.phase === 'race' || meet.phase === 'set')
+  return {
+    name: 'set in the blocks',
+    ok,
+    detail: `phase ${meet.phase} set lean ${setAngle.toFixed(2)}`,
+  }
 }
 
 async function runSettings(): Promise<Run> {

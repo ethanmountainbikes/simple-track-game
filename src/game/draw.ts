@@ -5,7 +5,7 @@ import { LANE_WIDTH } from './track.ts'
 import type { Meet } from './meet.ts'
 import type { Runner } from './runner.ts'
 import { limb } from './tune.ts'
-import { createView, drawStadium, type View } from './view3d.ts'
+import { createView, drawStadium, type Screen, type View } from './view3d.ts'
 
 export function draw(ctx: CanvasRenderingContext2D, meet: Meet, cssW: number, cssH: number, dpr: number) {
   const view = createView(meet, cssW, cssH, dpr)
@@ -16,6 +16,7 @@ export function draw(ctx: CanvasRenderingContext2D, meet: Meet, cssW: number, cs
   ctx.fillStyle = sky
   ctx.fillRect(0, 0, cssW, cssH)
   drawStadium(ctx, view, meet)
+  drawBlocks(ctx, view, meet)
   drawHurdles(ctx, view, meet)
   for (const runner of meet.painters) drawRunner(ctx, runner, meet, view)
   if (meet.flash > 0 && meet.phase !== 'menu') {
@@ -23,6 +24,48 @@ export function draw(ctx: CanvasRenderingContext2D, meet: Meet, cssW: number, cs
     ctx.fillStyle = `rgba(255, 250, 240, ${meet.flash * 0.45})`
     ctx.fillRect(0, 0, cssW, cssH)
   }
+}
+
+function drawBlocks(ctx: CanvasRenderingContext2D, view: View, meet: Meet) {
+  if (meet.event.kind !== 'time') return
+  for (const runner of meet.painters) {
+    const line = pxToM(runner.originX - meet.player.x)
+    if (line < -12 || line > 18) continue
+    const lat = runner.lane * LANE_WIDTH
+    drawPedal(ctx, view, line - 0.78, lat, '#3a404a', 0.05)
+    drawPedal(ctx, view, line - 0.32, lat, '#4a515c', 0.09)
+    const railA = view.projectLocal(line - 1.05, lat - 0.16, 0.02)
+    const railB = view.projectLocal(line - 0.12, lat - 0.16, 0.02)
+    if (railA && railB) {
+      ctx.strokeStyle = '#2a3038'
+      ctx.lineWidth = Math.max(2, railA.s * 0.05)
+      ctx.beginPath()
+      ctx.moveTo(railA.x, railA.y)
+      ctx.lineTo(railB.x, railB.y)
+      ctx.stroke()
+    }
+  }
+}
+
+function drawPedal(ctx: CanvasRenderingContext2D, view: View, along: number, lat: number, color: string, rise: number) {
+  const quad = (y0: number, y1: number) => {
+    const pts = [
+      view.projectLocal(along, lat - 0.16, y0),
+      view.projectLocal(along + 0.22, lat - 0.16, y1),
+      view.projectLocal(along + 0.22, lat + 0.16, y1),
+      view.projectLocal(along, lat + 0.16, y0),
+    ]
+    if (pts.some((point) => !point)) return
+    const solid = pts as Screen[]
+    ctx.beginPath()
+    ctx.moveTo(solid[0]!.x, solid[0]!.y)
+    for (const point of solid.slice(1)) ctx.lineTo(point.x, point.y)
+    ctx.closePath()
+    ctx.fillStyle = color
+    ctx.fill()
+  }
+  quad(0, rise * 0.4)
+  quad(rise * 0.4, rise)
 }
 
 function drawHurdles(ctx: CanvasRenderingContext2D, view: View, meet: Meet) {
