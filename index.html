@@ -10,8 +10,8 @@
     />
     <title>Simple Track Game</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <script type="module" crossorigin src="./assets/index-BsJBtlF3.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BvS1KyNw.css">
+    <script type="module" crossorigin src="./assets/index-BlmiDOM3.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BmCQPCSF.css">
   </head>
   <body>
     <div id="app">
@@ -34,13 +34,6 @@
         <p id="form" aria-live="polite"></p>
         <div class="hud-row">
           <label class="meter">
-            <span>Rhythm</span>
-            <span class="lane" id="rhythm-lane">
-              <span id="rhythm-zone"></span>
-              <span id="rhythm-pip"></span>
-            </span>
-          </label>
-          <label class="meter">
             <span>Balance</span>
             <span class="lane balance-lane"><span id="balance-fill"></span></span>
           </label>
@@ -48,10 +41,11 @@
             <span>Energy</span>
             <span class="lane balance-lane"><span id="energy-fill"></span></span>
           </label>
+          <p id="cadence" class="cadence">0.0<small> /s</small></p>
         </div>
       </footer>
 
-      <p id="coach" hidden>Slow and even. Left foot, then right. Don't rush the first steps.</p>
+      <p id="coach" hidden>Alternate left and right. Faster steps, more speed.</p>
       <p id="pad-cue" hidden>Controller connected</p>
 
       <button id="arrow-left" class="arrow" type="button" hidden aria-label="Left foot">
@@ -94,10 +88,10 @@
           <h2>How to play</h2>
           <p>The runner is a ragdoll. Arrow keys time the strides. A steady rhythm makes them fast. Mistimed steps knock them off balance, and enough of those become a faceplant.</p>
           <h3>The stride</h3>
-          <p>One press per foot. <kbd>←</kbd> is the left foot, <kbd>→</kbd> is the right. Keep a relaxed, even gap, about two steps a second. That is the fast way. Tapping quicker shortens the stride and you slow down. The first steps after the gun are slower on purpose. Wait for the shot, then be patient.</p>
-          <p>Watch the feet and the rhythm bar. Press as the marker reaches the bright band and that foot is under you. A foot that lands in front makes you hop. Holding a key down leans you over and costs speed. Two taps on the same foot can faceplant.</p>
+          <p>Alternate <kbd>←</kbd> and <kbd>→</kbd>, or the two sides of the screen. Each tap is a step. Speed climbs with your cadence. About five steps a second is a full sprint. There is no beat to hit. The same foot twice only costs a little.</p>
+          <p>Wait for the gun. Holding a foot down leans you. <kbd>↓</kbd> is an extra lean for the finish or the board.</p>
           <h3>Energy</h3>
-          <p>60m and 100m are about rhythm. 200m, 400m, and the 400m hurdles spend energy. An even stride is cheap. Mashing empties the bar, and an empty bar fades your top speed. Ease off a little on the bend if the bar is low.</p>
+          <p>Energy drains as you run, faster on the 200m and 400m. When it is empty your top speed fades. Ease off on a long bend if you need to save some.</p>
           <h3>Lean and jump</h3>
           <p><kbd>↓</kbd> leans for the last metres, the hurdles, or the board. <kbd>↑</kbd> jumps. On hurdles, leave the ground in the stride and land back on the beat.</p>
           <p>A controller uses the shoulder buttons as the two feet. Settings can rebind keys and buttons. Pinch, or the camera slider, changes how far the view sits.</p>
