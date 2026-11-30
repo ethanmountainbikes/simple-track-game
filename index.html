@@ -10,8 +10,8 @@
     />
     <title>Simple Track Game</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <script type="module" crossorigin src="./assets/index-CoA9kW--.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CXY3uzxm.css">
+    <script type="module" crossorigin src="./assets/index-B45x6VNg.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-B4uZbxMh.css">
   </head>
   <body>
     <div id="app">
@@ -31,6 +31,7 @@
       <p id="banner" hidden data-kind=""></p>
 
       <footer id="hud" hidden>
+        <p id="split-readout" hidden></p>
         <p id="form" aria-live="polite"></p>
         <div class="hud-row">
           <label class="meter">
@@ -174,6 +175,7 @@
           <p class="eyebrow" id="result-kicker">Result</p>
           <h2 id="result-title">100m</h2>
           <p id="result-score" class="score">—</p>
+          <ol id="result-splits" class="split-list" hidden></ol>
           <p id="result-detail"></p>
           <ol id="result-board" class="board-list"></ol>
           <div class="row">
