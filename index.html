@@ -10,8 +10,8 @@
     />
     <title>Simple Track Game</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <script type="module" crossorigin src="./assets/index-Dg26NOAK.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BuDG82J5.css">
+    <script type="module" crossorigin src="./assets/index-D77oG9vD.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BEVC6JuQ.css">
   </head>
   <body>
     <div id="app">
@@ -86,6 +86,7 @@
           <div class="event-stack">
             <div id="events"></div>
             <button id="how" type="button" class="text-btn">How to play</button>
+            <button id="open-board" type="button" class="text-btn">Leaderboard</button>
             <button id="open-settings" type="button" class="text-btn">Settings</button>
           </div>
         </section>
@@ -130,11 +131,26 @@
           </div>
         </section>
 
+        <section id="board" class="card" hidden>
+          <p class="eyebrow">This device</p>
+          <h2>Leaderboard</h2>
+          <label class="name-field">
+            <span>Your name</span>
+            <input id="player-name" maxlength="18" autocomplete="nickname" />
+          </label>
+          <div id="board-events" class="board-tabs"></div>
+          <ol id="board-list" class="board-list"></ol>
+          <div class="row">
+            <button id="board-close" type="button">Done</button>
+          </div>
+        </section>
+
         <section id="results" class="card" hidden>
           <p class="eyebrow" id="result-kicker">Result</p>
           <h2 id="result-title">100m</h2>
           <p id="result-score" class="score">—</p>
           <p id="result-detail"></p>
+          <ol id="result-board" class="board-list"></ol>
           <div class="row">
             <button id="again" type="button">Run again</button>
             <button id="meet" type="button" class="ghost">All events</button>
