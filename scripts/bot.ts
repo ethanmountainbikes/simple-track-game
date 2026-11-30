@@ -2,7 +2,7 @@ import { actionForKey, actionForPad, cloneBindings } from '../src/game/bindings.
 import type { EventId } from '../src/game/events.ts'
 import type { Intent, Side } from '../src/game/input.ts'
 import { Meet } from '../src/game/meet.ts'
-import { normalizeSave } from '../src/game/storage.ts'
+import { normalizeSave, pushBoard } from '../src/game/storage.ts'
 import { pose, stagger, type TrackShape } from '../src/game/track.ts'
 import { tune } from '../src/game/tune.ts'
 import { cameraYaw, drawsCrowd } from '../src/game/view3d.ts'
@@ -38,6 +38,7 @@ runs.push(await runSettings())
 runs.push(await runStill())
 runs.push(await runBests())
 runs.push(await runBlocks())
+runs.push(await runBoard())
 
 let failed = 0
 for (const run of runs) {
@@ -136,11 +137,12 @@ async function runHurdles(id: 'hurdles110' | 'hurdles400'): Promise<Run> {
   }
   const time = meet.result?.time ?? null
   const timeCap = id === 'hurdles400' ? 70 : 16
+  const clearedNeed = id === 'hurdles110' ? 6 : 8
   const ok =
     meet.phase === 'done' &&
     time !== null &&
     time < timeCap &&
-    meet.cleared >= 8 &&
+    meet.cleared >= clearedNeed &&
     meet.knocked <= 2 &&
     !meet.down
   return {
@@ -425,6 +427,45 @@ async function runBlocks(): Promise<Run> {
     name: 'set in the blocks',
     ok,
     detail: `phase ${meet.phase} set lean ${setAngle.toFixed(2)}`,
+  }
+}
+
+async function runBoard(): Promise<Run> {
+  const save = normalizeSave({ version: 2, marks: { sprint100: 11.2 }, cameraScale: 1.25, playerName: 'Ada' })
+  const marksKept = save.marks.sprint100 === 11.2 && save.playerName === 'Ada' && Object.keys(save.board).length === 0
+  const times = [8.4, 7.1, 9.6, 7.8, 8.9, 6.9, 10.2, 7.5, 8.1, 9.2, 7.3, 11.4]
+  let highlight = 0
+  for (const time of times) {
+    const placed = pushBoard(save, 'sprint60', 'time', time, time === 6.9 ? 'Ada' : 'Lane')
+    if (time === 6.9 && placed) highlight = placed.rank
+  }
+  const jumps = [5.2, 6.4, 4.8, 5.9]
+  let jumpRank = 0
+  for (const distance of jumps) {
+    const placed = pushBoard(save, 'longJump', 'distance', distance, 'Ada')
+    if (distance === 6.4 && placed) jumpRank = placed.rank
+  }
+  const sixty = save.board.sprint60 ?? []
+  const pit = save.board.longJump ?? []
+  const ordered = sixty.every((row, index) => index === 0 || row.mark >= sixty[index - 1]!.mark)
+  const longestFirst = pit[0]?.mark === 6.4
+  const again = normalizeSave(JSON.parse(JSON.stringify(save)))
+  const ok =
+    marksKept &&
+    sixty.length === times.length &&
+    ordered &&
+    highlight === 1 &&
+    sixty[0]?.name === 'Ada' &&
+    longestFirst &&
+    jumpRank === 1 &&
+    again.board.sprint60?.length === times.length &&
+    again.marks.sprint100 === 11.2 &&
+    again.playerName === 'Ada' &&
+    Math.abs(again.cameraScale - 1.25) < 0.001
+  return {
+    name: 'leaderboard',
+    ok,
+    detail: `kept pb ${marksKept} sixty ${sixty.length} best ${sixty[0]?.mark.toFixed(1)} rank ${highlight} jump ${pit[0]?.mark.toFixed(1)}`,
   }
 }
 

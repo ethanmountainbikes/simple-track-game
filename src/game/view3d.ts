@@ -71,11 +71,12 @@ type Quad = { pts: Screen[]; color: string; depth: number }
 export function drawStadium(ctx: CanvasRenderingContext2D, view: View, meet: Meet) {
   const quads: Quad[] = []
   const far = LANES * LANE_WIDTH
-  // Stands sit past the inside edge, then step farther back, so the bowl stays behind the track.
-  const stand0 = far + 3.4
+  // Outside the outer lane, then stepping further out, so the bowl wraps the oval.
+  const stand0 = -LANE_WIDTH * 0.55 - 3.2
 
   pushStands(quads, view, stand0)
-  pushRibbon(quads, view, far + 0.2, far + 1.6, '#6a2030', 0.01)
+  pushRibbon(quads, view, far + 0.4, far + 18, '#3d6a45', 0.006)
+  pushRibbon(quads, view, far, far + 0.85, '#6a2030', 0.012)
   for (let lane = LANES - 1; lane >= 0; lane--) {
     const lat = lane * LANE_WIDTH
     const shade = lane % 2 === 0 ? '#17191e' : '#101216'
@@ -86,7 +87,7 @@ export function drawStadium(ctx: CanvasRenderingContext2D, view: View, meet: Mee
   pushFlow(quads, view, -0.2, far - 0.15)
   quads.sort((a, b) => b.depth - a.depth)
   for (const quad of quads) fillQuad(ctx, quad.pts, quad.color)
-  pushFlags(ctx, view, stand0 + 4 * 1.35)
+  pushFlags(ctx, view, stand0 - 4 * 1.25)
   drawLaneNumbers(ctx, view, meet)
   drawStartFinish(ctx, view, meet)
 }
@@ -153,12 +154,12 @@ function pushFlow(quads: Quad[], view: View, lat0: number, lat1: number) {
 function pushStands(quads: Quad[], view: View, lat: number) {
   const colors = ['#d9dde3', '#f3f5f7', '#e6eaee', '#f7f8fa', '#cfd4db']
   for (let tier = 0; tier < 5; tier++) {
-    const rise = 0.72
-    const low = 0.25 + tier * rise
+    const rise = 0.95
+    const low = 0.2 + tier * rise
     const high = low + rise
-    const back = lat + tier * 1.35
-    pushWall(quads, view, back, low, high, colors[tier] ?? '#e8ebf0')
-    pushRibbon(quads, view, back, back + 1.5, tier % 2 === 0 ? '#fbfcfd' : '#d5dae1', high, true)
+    const face = lat - tier * 1.25
+    pushWall(quads, view, face, low, high, colors[tier] ?? '#e8ebf0')
+    pushRibbon(quads, view, face - 1.45, face, tier % 2 === 0 ? '#fbfcfd' : '#d5dae1', high, true)
   }
 }
 
@@ -191,7 +192,7 @@ function pushFlags(ctx: CanvasRenderingContext2D, view: View, lat: number) {
     const here = ovalPoint(d, lat)
     const foot = view.projectWorld(here.x, here.y, 4.6)
     const tip = view.projectWorld(here.x, here.y, 5.8)
-    if (!foot || !tip || foot.depth < 12 || tip.s < 4) continue
+    if (!foot || !tip || foot.depth < 16 || tip.s < 3.5) continue
     ctx.strokeStyle = '#b7bec6'
     ctx.lineWidth = Math.max(1.25, foot.s * 0.035)
     ctx.beginPath()
@@ -217,7 +218,7 @@ function quadOk(pts: Screen[]) {
 /** Drop stand pieces that swing around to the camera side of the track. */
 function standOk(pts: Screen[]) {
   if (!quadOk(pts)) return false
-  return Math.min(...pts.map((p) => p.depth)) > 9
+  return Math.min(...pts.map((p) => p.depth)) > 14
 }
 
 function avgDepth(pts: Screen[]) {

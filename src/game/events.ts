@@ -96,7 +96,7 @@ export const EVENTS: readonly EventInfo[] = [
     needsJump: true,
     target: 20.5,
     rivals: true,
-    hurdles: { count: 10, first: 13.72, gap: 9.14, height: 0.82 },
+    hurdles: { count: 6, first: 15, gap: 16, height: 0.82 },
     shape: 'straight',
   },
   {

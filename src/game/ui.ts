@@ -12,7 +12,7 @@ import {
 import { EVENTS, RACE_DAY, type EventId, type MenuId } from './events.ts'
 import { LOOKS, nextHair, resolveLook, type Hair } from './looks.ts'
 import type { Meet } from './meet.ts'
-import { bestFor, loadSave, writeSave, type Save } from './storage.ts'
+import { bestFor, cleanName, loadSave, pushBoard, writeSave, type Save } from './storage.ts'
 import { tune } from './tune.ts'
 
 export type UiHandlers = {
@@ -37,6 +37,8 @@ export class Ui {
   paused = false
   private capture: { action: Action; kind: 'key' | 'pad' } | null = null
   private focusIndex = 0
+  private boardEvent: EventId = 'sprint100'
+  private freshId = ''
 
   constructor(handlers: UiHandlers) {
     this.handlers = handlers
@@ -253,10 +255,59 @@ export class Ui {
       again.textContent = 'Run again'
     }
 
+    const placed = this.recordFinish(result)
+    if (placed) note = [note, `Leaderboard ${this.placeWord(placed.rank)}.`].filter(Boolean).join(' ')
     if (score) score.textContent = headline
     if (detail) detail.textContent = note
+    this.boardEvent = result.eventId
+    this.renderResultBoard()
     this.renderRecords()
     this.showOnly('results')
+  }
+
+  private recordFinish(result: NonNullable<Meet['result']>) {
+    if (result.foul || result.noMark) return null
+    const mark = result.kind === 'time' ? result.time : result.distance
+    if (mark == null || mark <= 0) return null
+    const placed = pushBoard(this.save, result.eventId, result.kind, mark, this.save.playerName)
+    if (!placed) return null
+    this.freshId = placed.id
+    writeSave(this.save)
+    return placed
+  }
+
+  private renderResultBoard() {
+    this.fillBoard(document.querySelector('#result-board'), this.boardEvent, this.freshId)
+  }
+
+  private fillBoard(list: HTMLElement | null, id: EventId, highlight: string) {
+    if (!list) return
+    const event = EVENTS.find((item) => item.id === id)
+    list.replaceChildren()
+    const rows = this.save.board[id] ?? []
+    if (!rows.length) {
+      const empty = document.createElement('li')
+      empty.className = 'empty'
+      empty.textContent = 'No finishes yet.'
+      list.append(empty)
+      return
+    }
+    rows.forEach((row, index) => {
+      const item = document.createElement('li')
+      if (row.id === highlight) item.className = 'fresh'
+      const rank = document.createElement('span')
+      rank.textContent = String(index + 1)
+      const who = document.createElement('span')
+      who.textContent = row.name
+      const when = document.createElement('small')
+      when.textContent = row.at ? new Date(row.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''
+      who.append(when)
+      const mark = document.createElement('strong')
+      mark.textContent = event?.kind === 'distance' ? `${row.mark.toFixed(2)} m` : `${row.mark.toFixed(2)} s`
+      item.append(rank, who, mark)
+      list.append(item)
+    })
+    list.querySelector('.fresh')?.scrollIntoView({ block: 'nearest' })
   }
 
   private pointsFor(meet: Meet) {
@@ -354,6 +405,13 @@ export class Ui {
 
   private bind() {
     document.querySelector('#how')?.addEventListener('click', () => this.showOnly('howto'))
+    document.querySelector('#open-board')?.addEventListener('click', () => this.openBoard())
+    document.querySelector('#board-close')?.addEventListener('click', () => this.showOnly('menu'))
+    document.querySelector<HTMLInputElement>('#player-name')?.addEventListener('change', (event) => {
+      this.save.playerName = cleanName((event.target as HTMLInputElement).value)
+      writeSave(this.save)
+      this.renderBoard()
+    })
     document.querySelector('#how-close')?.addEventListener('click', () => {
       this.save.seenHowTo = true
       writeSave(this.save)
@@ -561,15 +619,40 @@ export class Ui {
     this.renderLook()
   }
 
-  private showOnly(id: 'menu' | 'howto' | 'results') {
-    for (const card of ['menu', 'howto', 'results', 'pause', 'settings']) {
+  private openBoard() {
+    const input = document.querySelector<HTMLInputElement>('#player-name')
+    if (input) input.value = this.save.playerName
+    this.renderBoard()
+    this.showOnly('board')
+  }
+
+  private renderBoard() {
+    const tabs = document.querySelector('#board-events')
+    if (!tabs) return
+    tabs.replaceChildren()
+    for (const event of EVENTS) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.textContent = event.name
+      button.setAttribute('aria-pressed', event.id === this.boardEvent ? 'true' : 'false')
+      button.addEventListener('click', () => {
+        this.boardEvent = event.id
+        this.renderBoard()
+      })
+      tabs.append(button)
+    }
+    this.fillBoard(document.querySelector('#board-list'), this.boardEvent, '')
+  }
+
+  private showOnly(id: 'menu' | 'howto' | 'results' | 'board') {
+    for (const card of ['menu', 'howto', 'results', 'pause', 'settings', 'board']) {
       const node = document.querySelector<HTMLElement>(`#${card}`)
       if (node) node.hidden = card !== id
     }
   }
 
   private hideCards() {
-    for (const card of ['menu', 'howto', 'results', 'pause', 'settings']) {
+    for (const card of ['menu', 'howto', 'results', 'pause', 'settings', 'board']) {
       const node = document.querySelector<HTMLElement>(`#${card}`)
       if (node) node.hidden = true
     }

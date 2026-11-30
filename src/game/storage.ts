@@ -5,6 +5,13 @@ import type { Hair } from './looks.ts'
 /** Bumping this drops every stored personal best and leaves the other settings. */
 const SAVE_VERSION = 2
 
+export type BoardEntry = {
+  id: string
+  name: string
+  mark: number
+  at: string
+}
+
 export type Save = {
   version: number
   marks: Partial<Record<EventId, number>>
@@ -15,6 +22,9 @@ export type Save = {
   cameraScale: number
   bindings: Bindings
   seenCoach: boolean
+  playerName: string
+  /** Every valid finish on this device, best first. Missing on older saves. */
+  board: Partial<Record<EventId, BoardEntry[]>>
 }
 
 const KEY = 'simple-track-game'
@@ -31,6 +41,8 @@ function empty(): Save {
     cameraScale: 1,
     bindings: cloneBindings(),
     seenCoach: false,
+    playerName: 'Runner',
+    board: {},
   }
 }
 
@@ -59,7 +71,56 @@ export function normalizeSave(parsed: Partial<Save> | null | undefined): Save {
     cameraScale: camera,
     bindings: mergeBindings(parsed.bindings),
     seenCoach: parsed.seenCoach === true,
+    playerName: cleanName(parsed.playerName),
+    board: current ? readBoard(parsed.board) : {},
   }
+}
+
+export function cleanName(value: unknown) {
+  const text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 18) : ''
+  return text || 'Runner'
+}
+
+/** Keep every valid finish. Times sort fastest first. Distances sort longest first. */
+export function pushBoard(
+  save: Save,
+  id: EventId,
+  kind: 'time' | 'distance',
+  mark: number,
+  name: string,
+): { id: string; rank: number } | null {
+  if (!Number.isFinite(mark) || mark <= 0) return null
+  const entry: BoardEntry = {
+    id: `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`,
+    name: cleanName(name),
+    mark,
+    at: new Date().toISOString(),
+  }
+  const list = [...(save.board[id] ?? []), entry]
+  list.sort((a, b) => (kind === 'time' ? a.mark - b.mark : b.mark - a.mark) || a.at.localeCompare(b.at))
+  save.board[id] = list
+  save.playerName = entry.name
+  return { id: entry.id, rank: list.findIndex((row) => row.id === entry.id) + 1 }
+}
+
+function readBoard(value: unknown): Save['board'] {
+  const board: Save['board'] = {}
+  if (!value || typeof value !== 'object') return board
+  for (const [id, list] of Object.entries(value)) {
+    if (!Array.isArray(list)) continue
+    const entries: BoardEntry[] = []
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue
+      const row = item as Partial<BoardEntry>
+      const mark = numberOrNull(row.mark)
+      if (mark == null || mark <= 0) continue
+      const at = typeof row.at === 'string' ? row.at : ''
+      const entryId = typeof row.id === 'string' && row.id ? row.id : `${id}-${entries.length}-${mark}`
+      entries.push({ id: entryId, name: cleanName(row.name), mark, at })
+    }
+    if (entries.length) board[id as EventId] = entries
+  }
+  return board
 }
 
 function mergeBindings(value: Bindings | undefined): Bindings {

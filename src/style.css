@@ -489,6 +489,18 @@ canvas {
   box-shadow: 0 18px 50px rgba(28, 20, 12, 0.28);
 }
 
+.name-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #6a6156; }
+.name-field input { border: 0; border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 1rem; text-transform: none; letter-spacing: 0; font-weight: 700; background: #fff; color: #1c2430; }
+.board-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.board-tabs button { border: 0; border-radius: 999px; background: #e6dccb; color: #1c2430; font-weight: 800; padding: 6px 10px; }
+.board-tabs button[aria-pressed="true"] { background: #1e4d86; color: #f6f1e7; }
+.board-list { list-style: none; margin: 0 0 10px; padding: 0; max-height: 240px; overflow: auto; }
+.board-list li { display: grid; grid-template-columns: 1.6rem 1fr auto; gap: 8px; align-items: baseline; padding: 6px 6px; border-bottom: 1px solid #e4d8c6; font-variant-numeric: tabular-nums; }
+.board-list li.fresh { background: #f2c14e; border-radius: 8px; border-bottom-color: transparent; }
+.board-list li.empty { display: block; color: #6a6156; }
+.board-list small { display: block; color: #6a6156; font-size: 0.75rem; }
+.board-list strong { font-variant-numeric: tabular-nums; }
+
 .card h2 { margin: 0 0 8px; letter-spacing: -0.03em; }
 .card h3 { margin: 14px 0 4px; font-size: 1rem; }
 .card p { margin: 0 0 8px; line-height: 1.4; }

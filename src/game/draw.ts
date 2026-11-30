@@ -4,7 +4,7 @@ import { m, pxToM } from './math.ts'
 import { LANE_WIDTH } from './track.ts'
 import type { Meet } from './meet.ts'
 import type { Runner } from './runner.ts'
-import { limb } from './tune.ts'
+import { limb, tune } from './tune.ts'
 import { createView, drawStadium, type Screen, type View } from './view3d.ts'
 
 export function draw(ctx: CanvasRenderingContext2D, meet: Meet, cssW: number, cssH: number, dpr: number) {
@@ -16,6 +16,7 @@ export function draw(ctx: CanvasRenderingContext2D, meet: Meet, cssW: number, cs
   ctx.fillStyle = sky
   ctx.fillRect(0, 0, cssW, cssH)
   drawStadium(ctx, view, meet)
+  drawLongJump(ctx, view, meet)
   drawBlocks(ctx, view, meet)
   drawHurdles(ctx, view, meet)
   for (const runner of meet.painters) drawRunner(ctx, runner, meet, view)
@@ -23,6 +24,65 @@ export function draw(ctx: CanvasRenderingContext2D, meet: Meet, cssW: number, cs
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.fillStyle = `rgba(255, 250, 240, ${meet.flash * 0.45})`
     ctx.fillRect(0, 0, cssW, cssH)
+  }
+}
+
+function drawLongJump(ctx: CanvasRenderingContext2D, view: View, meet: Meet) {
+  if (meet.event.id !== 'longJump') return
+  const board = tune.runway - meet.traveled
+  const pitEnd = board + tune.pitLength
+  const start = -meet.traveled - 2
+  paintStrip(ctx, view, start, board, -0.2, 1.35, '#2a241c', 0.03)
+  paintStrip(ctx, view, start, board, -0.28, -0.18, '#f7f4ef', 0.035)
+  paintStrip(ctx, view, start, board, 1.32, 1.42, '#f7f4ef', 0.035)
+  paintStrip(ctx, view, board - 0.15, board + 0.35, -0.2, 1.35, '#f4f1ea', 0.05)
+  paintStrip(ctx, view, board + 0.35, board + 0.52, -0.2, 1.35, '#1c2430', 0.055)
+  paintStrip(ctx, view, board + 0.52, pitEnd, -0.55, 1.85, '#e6c58a', 0.02)
+  paintStrip(ctx, view, board + 0.32, pitEnd, -0.7, -0.55, '#c4a46a', 0.018)
+  paintStrip(ctx, view, board + 0.32, pitEnd, 1.85, 2.05, '#c4a46a', 0.018)
+  for (let i = 0; i < 16; i++) {
+    const along = board + 1.1 + ((i * 1.9) % Math.max(1, tune.pitLength - 1.4))
+    const lat = -0.2 + (i % 5) * 0.38
+    const speck = view.projectLocal(along, lat, 0.03)
+    if (!speck || speck.depth > 40) continue
+    ctx.fillStyle = i % 2 === 0 ? '#f3d7a2' : '#b8894e'
+    ctx.beginPath()
+    ctx.arc(speck.x, speck.y, Math.max(1.4, speck.s * 0.045), 0, Math.PI * 2)
+    ctx.fill()
+  }
+  if (meet.jumpDistance > 0.2) {
+    const mark = board + meet.jumpDistance
+    paintStrip(ctx, view, mark - 0.06, mark + 0.1, 0.2, 0.95, '#8d5a32', 0.055)
+  }
+}
+
+function paintStrip(
+  ctx: CanvasRenderingContext2D,
+  view: View,
+  from: number,
+  to: number,
+  lat0: number,
+  lat1: number,
+  color: string,
+  lift: number,
+) {
+  let prev0: Screen | null = null
+  let prev1: Screen | null = null
+  for (let along = from; along <= to; along += 1) {
+    const a = view.projectLocal(along, lat0, lift)
+    const b = view.projectLocal(along, lat1, lift)
+    if (prev0 && prev1 && a && b) {
+      ctx.beginPath()
+      ctx.moveTo(prev0.x, prev0.y)
+      ctx.lineTo(a.x, a.y)
+      ctx.lineTo(b.x, b.y)
+      ctx.lineTo(prev1.x, prev1.y)
+      ctx.closePath()
+      ctx.fillStyle = color
+      ctx.fill()
+    }
+    prev0 = a
+    prev1 = b
   }
 }
 
