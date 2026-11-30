@@ -34,7 +34,7 @@ Alternate the feet. The pace bar follows your step rate. The gold band is a full
 - `A` and `D` also stride. A gamepad uses the shoulder buttons. Rebind them in Settings.
 - `↑` jumps. `↓` leans. Holding a foot down leans you too.
 - Energy drains as you run, more on the 200m and 400m. Empty energy fades your top speed.
-- 200m and 400m follow the oval. The camera yaws with the bend. 60m, 100m, and the 110m hurdles stay on the straight.
+- 200m and 400m follow the oval. Each bend matches each straight, 100m in lane 1, and the camera yaws with the bend. 60m and 100m stay on the home straight. The 110m hurdles use that straight and a short run-out to the finish.
 - Settings has a camera-distance slider. Pinch to change it too. The stands are empty.
 
 `R` restarts the event. `Esc` or Exit returns to the meet. `M` toggles sound. The sounds are synthesized in the browser.

@@ -102,7 +102,7 @@ function paintStrip(
 function drawBlocks(ctx: CanvasRenderingContext2D, view: View, meet: Meet) {
   if (meet.event.kind !== 'time') return
   for (const runner of meet.painters) {
-    const line = pxToM(runner.originX - meet.player.x)
+    const line = pxToM(runner.originX - meet.focusRunner.x)
     if (line < -12 || line > 18) continue
     const lat = runner.lane * LANE_WIDTH
     drawPedal(ctx, view, line - 0.78, lat, '#3a404a', 0.05)
@@ -144,7 +144,7 @@ function drawPedal(ctx: CanvasRenderingContext2D, view: View, along: number, lat
 function drawHurdles(ctx: CanvasRenderingContext2D, view: View, meet: Meet) {
   for (const runner of meet.painters) {
     for (const hurdle of runner.hurdles) {
-      const along = pxToM(hurdle.x - meet.player.x)
+      const along = pxToM(hurdle.x - meet.focusRunner.x)
       const lat = runner.lane * LANE_WIDTH
       const base = view.projectLocal(along, lat, 0)
       const top = view.projectLocal(along, lat, hurdle.height * (hurdle.fallen ? 0.25 : 1))
@@ -168,7 +168,7 @@ function drawHurdles(ctx: CanvasRenderingContext2D, view: View, meet: Meet) {
 }
 
 function drawRunner(ctx: CanvasRenderingContext2D, runner: Runner, meet: Meet, view: View) {
-  const along = pxToM(runner.x - meet.player.x)
+  const along = pxToM(runner.x - meet.focusRunner.x)
   const height = pxToM(runner.groundY - runner.ragdoll.torso.position.y)
   const anchor = view.projectLocal(along, runner.lane * LANE_WIDTH, height)
   if (!anchor) return
@@ -187,7 +187,8 @@ function drawRunner(ctx: CanvasRenderingContext2D, runner: Runner, meet: Meet, v
   drawArm(ctx, ragdoll.armR, look)
   if (runner.hasBaton) drawBaton(ctx, ragdoll.armR)
   ctx.restore()
-  if (meet.phase === 'menu' || runner.lane === 0) return
+  const watching = meet.cameraFocus != null && runner === meet.focusRunner
+  if (meet.phase === 'menu' || runner.lane === 0 || watching) return
   ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0)
   ctx.fillStyle = 'rgba(20, 22, 28, 0.8)'
   ctx.font = `700 ${Math.max(12, anchor.s * 0.28)}px Trebuchet MS, sans-serif`

@@ -193,6 +193,30 @@ canvas {
   color: #1e4d86;
 }
 
+#split-readout {
+  margin: 0 0 4px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  color: #1c2430;
+}
+
+.split-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.split-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 0;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid #e4d8c6;
+}
+
 .hud-row { display: flex; gap: 12px; }
 
 .meter {

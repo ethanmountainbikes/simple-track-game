@@ -1,5 +1,7 @@
 import type { Meet } from './meet.ts'
-import { LANE_WIDTH, LAP, pose, toLocal, type TrackPose, type TrackShape } from './track.ts'
+import { pxToM } from './math.ts'
+import type { Runner } from './runner.ts'
+import { LANE_WIDTH, LAP, STRAIGHT, pose, toLocal, type TrackPose, type TrackShape } from './track.ts'
 
 /** The stadium is empty. Spectators are not drawn. */
 export const drawsCrowd = false
@@ -22,8 +24,18 @@ export type View = {
 
 const LANES = 8
 
+/** Along-track and lane offset of a runner relative to whoever the camera is following. */
+export function runnerFrame(meet: Meet, runner: Runner) {
+  const focus = meet.focusRunner
+  return {
+    along: pxToM(runner.x - focus.x),
+    lateral: (runner.lane - focus.lane) * LANE_WIDTH,
+  }
+}
+
 export function createView(meet: Meet, cssW: number, cssH: number, dpr: number): View {
   const traveled = meet.visualTraveled
+  const focusLateral = meet.focusRunner.lane * LANE_WIDTH
   const origin = pose(meet.event.shape, 0, traveled)
   const ahead = pose(meet.event.shape, 0, traveled + 5)
   let turn = ahead.heading - origin.heading
@@ -39,7 +51,7 @@ export function createView(meet: Meet, cssW: number, cssH: number, dpr: number):
   const cy = cssH * 0.5
 
   function project(along: number, lateral: number, height: number): Screen | null {
-    const depth = dist + lateral
+    const depth = dist + lateral - focusLateral
     if (depth < 0.45) return null
     const f = focal / depth
     return {
@@ -85,6 +97,7 @@ export function drawStadium(ctx: CanvasRenderingContext2D, view: View, meet: Mee
     pushDashes(quads, view, lat + LANE_WIDTH * 0.5, '#f4f1ea', 0.08)
   }
   pushFlow(quads, view, -0.2, far - 0.15)
+  if (meet.event.shape === 'straight' && meet.event.distance > STRAIGHT) pushStraightRunout(quads, view)
   quads.sort((a, b) => b.depth - a.depth)
   for (const quad of quads) fillQuad(ctx, quad.pts, quad.color)
   pushFlags(ctx, view, stand0 - 4 * 1.25)
@@ -148,6 +161,41 @@ function pushFlow(quads: Quad[], view: View, lat0: number, lat1: number) {
     const solid = pts as Screen[]
     if (!quadOk(solid)) continue
     quads.push({ pts: solid, color: 'rgba(255,255,255,0.05)', depth: avgDepth(solid) })
+  }
+}
+
+/** Lane paint past the home straight, so the 110m finish stays on a straight. */
+function pushStraightRunout(quads: Quad[], view: View) {
+  const from = STRAIGHT
+  const to = STRAIGHT + 16
+  for (let lane = LANES - 1; lane >= 0; lane--) {
+    const lat = lane * LANE_WIDTH
+    const shade = lane % 2 === 0 ? '#17191e' : '#101216'
+    pushStraightRibbon(quads, view, from, to, lat - LANE_WIDTH * 0.5, lat + LANE_WIDTH * 0.5, shade, 0.02)
+    pushStraightRibbon(quads, view, from, to, lat - LANE_WIDTH * 0.5 - 0.04, lat - LANE_WIDTH * 0.5 + 0.04, '#f4f1ea', 0.05)
+  }
+}
+
+function pushStraightRibbon(
+  quads: Quad[],
+  view: View,
+  from: number,
+  to: number,
+  lat0: number,
+  lat1: number,
+  color: string,
+  lift: number,
+) {
+  const step = 2
+  let prev0: Screen | null = null
+  let prev1: Screen | null = null
+  for (let x = from; x <= to; x += step) {
+    const a = view.projectWorld(x, lat0, lift)
+    const b = view.projectWorld(x, lat1, lift)
+    const pts = prev0 && prev1 && a && b ? [prev0, a, b, prev1] : null
+    if (pts && quadOk(pts)) quads.push({ pts, color, depth: avgDepth(pts) })
+    prev0 = a
+    prev1 = b
   }
 }
 

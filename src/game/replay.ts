@@ -1,6 +1,27 @@
 import Matter from 'matter-js'
+import { normAngle } from './math.ts'
 import type { Meet } from './meet.ts'
 import type { Runner } from './runner.ts'
+
+export type ReplayExit = 'back' | 'close' | 'restart' | 'escape' | 'menu' | 'newRace'
+
+export type ReplayChrome = {
+  panel: boolean
+  playing: boolean
+  results: boolean
+  raceHud: boolean
+}
+
+/** Where the screen should be after leaving a replay. The panel is never left up. */
+export function exitReplay(route: ReplayExit): ReplayChrome {
+  if (route === 'back' || route === 'escape') {
+    return { panel: false, playing: false, results: true, raceHud: false }
+  }
+  if (route === 'restart' || route === 'newRace') {
+    return { panel: false, playing: false, results: false, raceHud: true }
+  }
+  return { panel: false, playing: false, results: false, raceHud: false }
+}
 
 /** In-memory race tape. It is wiped when a new race starts and is not saved. */
 export class ReplayTape {
@@ -19,8 +40,10 @@ export class ReplayTape {
   }
 
   get time() {
-    const frame = this.frameIndex()
-    return this.times[frame] ?? 0
+    const { index, next, blend } = this.sample()
+    const a = this.times[index] ?? 0
+    const b = this.times[next] ?? a
+    return a + (b - a) * blend
   }
 
   begin(runners: Runner[]) {
@@ -90,26 +113,43 @@ export class ReplayTape {
   }
 
   apply(meet: Meet) {
-    const frame = this.frameIndex()
-    const data = this.frames[frame]
-    const flags = this.batons[frame]
-    if (!data || !flags) return
-    this.runners.forEach((runner, index) => {
+    const { index, next, blend } = this.sample()
+    const data = this.frames[index]
+    const nextData = this.frames[next] ?? data
+    const flags = this.batons[index]
+    if (!data || !nextData || !flags) return
+    this.runners.forEach((runner, runnerIndex) => {
       runner.ragdoll.bodies.forEach((body, bodyIndex) => {
-        const offset = index * this.stride + bodyIndex * 3
-        Matter.Body.setPosition(body, { x: data[offset] ?? 0, y: data[offset + 1] ?? 0 })
-        Matter.Body.setAngle(body, data[offset + 2] ?? 0)
+        const offset = runnerIndex * this.stride + bodyIndex * 3
+        const x = mix(data[offset] ?? 0, nextData[offset] ?? 0, blend)
+        const y = mix(data[offset + 1] ?? 0, nextData[offset + 1] ?? 0, blend)
+        const angle = mixAngle(data[offset + 2] ?? 0, nextData[offset + 2] ?? 0, blend)
+        Matter.Body.setPosition(body, { x, y })
+        Matter.Body.setAngle(body, angle)
         Matter.Body.setVelocity(body, { x: 0, y: 0 })
         Matter.Body.setAngularVelocity(body, 0)
       })
-      runner.hasBaton = flags[index] === 1
+      runner.hasBaton = flags[runnerIndex] === 1
     })
     const watch = this.watchList()[this.target]
     meet.cameraFocus = watch?.runner ?? null
   }
 
-  private frameIndex() {
-    if (!this.frames.length) return 0
-    return Math.max(0, Math.min(this.frames.length - 1, Math.floor(this.cursor)))
+  private sample() {
+    const last = this.frames.length - 1
+    if (last <= 0) return { index: 0, next: 0, blend: 0 }
+    const cursor = Math.max(0, Math.min(last, this.cursor))
+    const index = Math.floor(cursor)
+    const next = Math.min(last, index + 1)
+    const blend = next === index ? 0 : cursor - index
+    return { index, next, blend }
   }
+}
+
+function mix(a: number, b: number, t: number) {
+  return a + (b - a) * t
+}
+
+function mixAngle(a: number, b: number, t: number) {
+  return a + normAngle(b - a) * t
 }

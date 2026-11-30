@@ -13,6 +13,13 @@ export type { Rating } from './runner.ts'
 
 export type BannerKind = '' | 'marks' | 'set' | 'go' | 'false' | 'finish' | 'foul' | 'nomark' | 'mark'
 
+export type SplitMark = {
+  label: string
+  /** Seconds on the clock, or meters per second for the long-jump board. */
+  value: number
+  unit: 's' | 'mps'
+}
+
 export type MeetResult = {
   eventId: EventId
   kind: 'time' | 'distance'
@@ -77,6 +84,7 @@ export class Meet {
   viewW = 1280
   viewH = 720
   result: MeetResult | null = null
+  splits: SplitMark[] = []
   player: Runner
   rivals: Runner[] = []
   private relayTeams: RelayTeam[] = []
@@ -98,6 +106,8 @@ export class Meet {
   private cssW = 1280
   private cssH = 720
   private nextRank = 1
+  private hurdleSplits = 0
+  private boardNoted = false
 
   constructor() {
     this.player = new Runner({
@@ -269,6 +279,9 @@ export class Meet {
     this.raceTime = 0
     this.flash = 0
     this.result = null
+    this.splits = []
+    this.hurdleSplits = 0
+    this.boardNoted = false
     this.clock = 0
     this.finishTime = 0
     this.goLeft = 0
@@ -353,6 +366,7 @@ export class Meet {
     }
     this.relayFrame(intent)
     this.assignRanks()
+    this.takeSplits()
     if (this.phase !== 'menu' && this.phase !== 'done') this.tape.capture(this.raceTime)
 
     if (this.bannerKind === 'go') {
@@ -424,6 +438,7 @@ export class Meet {
     }
     if (signal.kind === 'finish') {
       this.finishTime = this.player.finishTime ?? this.raceTime
+      this.noteRelayFinish()
       this.phase = 'finishing'
       this.finishHold = 0.95
       this.message = 'Finish'
@@ -626,6 +641,7 @@ export class Meet {
       }
     }
     if (spot === 'early' || spot === 'late') team.penalty += 0.45
+    if (!team.ai) this.splits.push({ label: `Leg ${team.leg + 1}`, value: this.raceTime, unit: 's' })
     const prev = team.runners[team.leg]!
     const next = team.runners[team.leg + 1]!
     prev.hasBaton = false
@@ -687,6 +703,45 @@ export class Meet {
       const start = end - plan.zone
       const mark = i === team.leg + 1 ? Math.min(end - 1, Math.max(start, d + 1.6)) : start
       team.runners[i]!.placeAt(team.anchor + m(mark))
+    }
+  }
+
+  private noteRelayFinish() {
+    const legs = this.event.relay?.legs
+    if (!legs || this.splits.length >= legs) return
+    this.splits.push({ label: `Leg ${this.splits.length + 1}`, value: this.finishTime, unit: 's' })
+  }
+
+  private takeSplits() {
+    const event = this.event
+    if (this.phase !== 'race' && this.phase !== 'flight' && this.phase !== 'finishing') return
+    if (event.kind === 'distance') {
+      if (this.boardNoted) return
+      if (this.player.x >= this.boardX || this.phase === 'flight') {
+        this.boardNoted = true
+        this.splits.push({ label: 'Board', value: this.player.speed, unit: 'mps' })
+      }
+      return
+    }
+    if (event.relay) return
+    if (event.id === 'hurdles110') {
+      const hurdles = this.player.hurdles
+      for (let i = this.hurdleSplits; i < hurdles.length; i++) {
+        const hurdle = hurdles[i]
+        if (!hurdle || this.player.x < hurdle.x) break
+        this.splits.push({ label: `Hurdle ${i + 1}`, value: this.raceTime, unit: 's' })
+        this.hurdleSplits = i + 1
+      }
+      return
+    }
+    const step = event.id === 'sprint60' || event.id === 'sprint100' ? 50 : 100
+    const traveled = pxToM(this.player.x - this.player.originX)
+    const finish = event.distance - 0.4
+    for (let mark = step; mark < finish; mark += step) {
+      const label = `${mark} m`
+      if (traveled < mark) break
+      if (this.splits.some((split) => split.label === label)) continue
+      this.splits.push({ label, value: this.raceTime, unit: 's' })
     }
   }
 

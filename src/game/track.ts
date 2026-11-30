@@ -2,11 +2,12 @@ import type { EventId } from './events.ts'
 
 /**
  * A stadium oval with a 400m lane-1 lap.
- * The home straight is long enough for the 110m hurdles.
+ * Each straight and each bend is 100m in lane 1, so the four pieces match.
  * Bends are semicircles. Outer lanes are longer, so 200m and 400m starts stagger.
+ * Straight races run along the home straight. The 110m hurdles finish on a short run-out past it.
  */
 
-export const STRAIGHT = 120
+export const STRAIGHT = 100
 export const LAP = 400
 export const BEND = (LAP - 2 * STRAIGHT) / 2
 export const RADIUS = BEND / Math.PI
@@ -51,7 +52,10 @@ const FINISH = STRAIGHT
  * Straight races share a start line. Bend races stagger so the finish is one line.
  */
 export function pose(shape: TrackShape, lane: number, traveled: number): TrackPose {
-  const distance = shape === 'half' ? 200 : shape === 'lap' ? 400 : 110
+  if (shape === 'straight') {
+    return { x: traveled, y: lane * LANE_WIDTH, heading: 0 }
+  }
+  const distance = shape === 'half' ? 200 : 400
   const lap = lapLength(lane)
   const metersBeforeFinish = distance - traveled
   if (metersBeforeFinish < 0) {

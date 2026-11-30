@@ -3,9 +3,10 @@ import type { EventId } from '../src/game/events.ts'
 import type { Intent, Side } from '../src/game/input.ts'
 import { Meet } from '../src/game/meet.ts'
 import { normalizeSave, pushBoard } from '../src/game/storage.ts'
-import { pose, stagger, type TrackShape } from '../src/game/track.ts'
+import { exitReplay, type ReplayExit } from '../src/game/replay.ts'
+import { BEND, STRAIGHT, lapLength, pose, stagger, type TrackShape } from '../src/game/track.ts'
 import { tune } from '../src/game/tune.ts'
-import { cameraYaw, drawsCrowd } from '../src/game/view3d.ts'
+import { cameraYaw, drawsCrowd, runnerFrame } from '../src/game/view3d.ts'
 
 function intent(partial: Partial<Intent> = {}): Intent {
   return { stride: null, jump: false, lean: false, pass: false, holdLeft: 0, holdRight: 0, ...partial }
@@ -43,6 +44,8 @@ runs.push(await runRelay('relay4x100', 80))
 runs.push(await runRelay('relay4x400', 220))
 runs.push(await runRelayDq())
 runs.push(await runReplay())
+runs.push(await runReplayExit())
+runs.push(await runSplitSave())
 
 let failed = 0
 for (const run of runs) {
@@ -104,13 +107,25 @@ async function runSprint(name: string, skilled: boolean, id: EventId): Promise<R
     : time !== null && time > 7.5 && time < 13.2
   const placeOk = /^(1st|2nd|3rd|4th)$/.test(meet.placeLabel)
   const rivalsOk = meet.rivals.length === 3
-  const ok = meet.phase === 'done' && window && !meet.down && placeOk && rivalsOk
+  const splitOk = distanceSplits(id, meet)
+  const ok = meet.phase === 'done' && window && !meet.down && placeOk && rivalsOk && splitOk
   const rivals = meet.rivals.map((rival) => `${rival.name} ${rival.down ? 'down' : rival.balance.toFixed(2)}`).join(', ')
+  const splits = meet.splits.map((split) => `${split.label} ${split.value.toFixed(2)}`).join(', ')
   return {
     name,
     ok,
-    detail: `phase ${meet.phase} time ${time?.toFixed(2) ?? '—'} place ${meet.placeLabel || '—'} balance ${meet.balance.toFixed(2)} down ${meet.down} rivals ${rivals}`,
+    detail: `phase ${meet.phase} time ${time?.toFixed(2) ?? '—'} place ${meet.placeLabel || '—'} splits ${splits || 'none'} rivals ${rivals}`,
   }
+}
+
+function distanceSplits(id: EventId, meet: Meet) {
+  const labels = id === 'sprint60' || id === 'sprint100' ? ['50 m'] : id === 'sprint200' ? ['100 m'] : ['100 m', '200 m', '300 m']
+  const time = meet.result?.time ?? null
+  return labels.every((label, index) => {
+    const split = meet.splits.find((item) => item.label === label)
+    const previous = index === 0 ? 0 : (meet.splits.find((item) => item.label === labels[index - 1])?.value ?? 0)
+    return !!split && split.unit === 's' && split.value > previous + 1 && (time == null || split.value < time)
+  })
 }
 
 async function runHurdles(id: 'hurdles110' | 'hurdles400'): Promise<Run> {
@@ -142,17 +157,20 @@ async function runHurdles(id: 'hurdles110' | 'hurdles400'): Promise<Run> {
   const time = meet.result?.time ?? null
   const timeCap = id === 'hurdles400' ? 70 : 16
   const clearedNeed = id === 'hurdles110' ? 6 : 8
+  const hurdleSplits = meet.splits.filter((split) => split.label.startsWith('Hurdle')).length
+  const splitOk = id === 'hurdles110' ? hurdleSplits >= 6 : distanceSplits(id, meet)
   const ok =
     meet.phase === 'done' &&
     time !== null &&
     time < timeCap &&
     meet.cleared >= clearedNeed &&
     meet.knocked <= 2 &&
-    !meet.down
+    !meet.down &&
+    splitOk
   return {
     name: id,
     ok,
-    detail: `phase ${meet.phase} time ${time?.toFixed(2) ?? '—'} cleared ${meet.cleared} knocked ${meet.knocked} down ${meet.down} place ${meet.placeLabel || '—'}`,
+    detail: `phase ${meet.phase} time ${time?.toFixed(2) ?? '—'} cleared ${meet.cleared} knocked ${meet.knocked} splits ${meet.splits.map((split) => split.label).join(',') || 'none'}`,
   }
 }
 
@@ -181,11 +199,19 @@ async function runJump(): Promise<Run> {
     t += STEP
   }
   const distance = meet.result?.distance ?? null
-  const ok = meet.phase === 'done' && meet.result?.foul === false && distance !== null && distance >= 3.8
+  const board = meet.splits.find((split) => split.label === 'Board')
+  const ok =
+    meet.phase === 'done' &&
+    meet.result?.foul === false &&
+    distance !== null &&
+    distance >= 3.8 &&
+    !!board &&
+    board.unit === 'mps' &&
+    board.value > 4
   return {
     name: 'long jump',
     ok,
-    detail: `phase ${meet.phase} dist ${distance?.toFixed(2) ?? '—'} foul ${meet.result?.foul} nomark ${meet.result?.noMark} speed ${meet.speed.toFixed(1)}`,
+    detail: `phase ${meet.phase} dist ${distance?.toFixed(2) ?? '—'} foul ${meet.result?.foul} board ${board?.value.toFixed(2) ?? '—'} m/s`,
   }
 }
 
@@ -259,6 +285,11 @@ async function runOval(): Promise<Run> {
   const lap = pose('lap', 0, 100)
   const gap = stagger('lap', 3)
   const later = pose('lap', 0, 250)
+  const segments = laneSegments()
+  const pieces =
+    segments.length === 4 && segments.every((length) => length > 90 && length < 110) && Math.abs(STRAIGHT - 100) < 0.01 && Math.abs(BEND - 100) < 0.01
+  const lane1 = Math.abs(lapLength(0) - 400) < 0.05
+  const hurdlesOnStraight = Math.abs(pose('straight', 0, 15).heading) < 0.02 && Math.abs(pose('straight', 0, 95).heading) < 0.02 && pose('straight', 0, 110).x > STRAIGHT
   const yawOk =
     sameAngle(cameraYaw('straight', 20), pose('straight', 0, 20).heading) &&
     yawDelta('half', 8, 55) > 0.7 &&
@@ -272,6 +303,9 @@ async function runOval(): Promise<Run> {
   const ok =
     !drawsCrowd &&
     yawOk &&
+    pieces &&
+    lane1 &&
+    hurdlesOnStraight &&
     Math.abs(home.heading) < 0.2 &&
     Math.abs(bend.heading) > 0.45 &&
     Math.abs(lap.heading - later.heading) > 0.8 &&
@@ -279,8 +313,27 @@ async function runOval(): Promise<Run> {
   return {
     name: 'oval path',
     ok,
-    detail: `crowd ${drawsCrowd} yaw ${yawOk} straight ${home.heading.toFixed(2)} bend ${bend.heading.toFixed(2)} lap ${lap.heading.toFixed(2)} later ${later.heading.toFixed(2)}`,
+    detail: `crowd ${drawsCrowd} yaw ${yawOk} pieces ${segments.map((length) => length.toFixed(0)).join('/')} lane1 ${lapLength(0).toFixed(1)} straight ${home.heading.toFixed(2)} bend ${bend.heading.toFixed(2)}`,
   }
+}
+
+function laneSegments() {
+  const lengths: number[] = []
+  let current = 0
+  let bending: boolean | null = null
+  for (let traveled = 0; traveled < 400; traveled += 1) {
+    const turn = angleGap(pose('lap', 0, traveled).heading, pose('lap', 0, traveled + 1).heading)
+    const isBend = turn > 0.015
+    if (bending === null) bending = isBend
+    if (isBend !== bending) {
+      lengths.push(current)
+      current = 0
+      bending = isBend
+    }
+    current += 1
+  }
+  if (current > 0) lengths.push(current)
+  return lengths
 }
 
 function lapCloses() {
@@ -500,11 +553,12 @@ async function runRelay(id: 'relay4x100' | 'relay4x400', limit: number): Promise
     t += STEP
   }
   const time = meet.result?.time ?? null
-  const ok = meet.phase === 'done' && time !== null && time > 0 && !meet.result?.dq && handed === 3
+  const legs = meet.splits.length === 4 && meet.splits.every((split, index) => index === 0 || split.value > meet.splits[index - 1]!.value)
+  const ok = meet.phase === 'done' && time !== null && time > 0 && !meet.result?.dq && handed === 3 && legs
   return {
     name: id,
     ok,
-    detail: `phase ${meet.phase} time ${time?.toFixed(2) ?? '—'} dq ${meet.result?.dq} hands ${handed} penalty ${meet.result?.penalty ?? 0}`,
+    detail: `phase ${meet.phase} time ${time?.toFixed(2) ?? '—'} dq ${meet.result?.dq} hands ${handed} legs ${meet.splits.map((split) => split.value.toFixed(1)).join('/')}`,
   }
 }
 
@@ -554,14 +608,110 @@ async function runReplay(): Promise<Run> {
   const mid = meet.tape.cursor
   meet.tape.advance(30)
   const fast = meet.tape.cursor - mid
+  const posed = limbSwing(meet)
+  meet.tape.scrub(Math.floor(frames * 0.55))
   meet.tape.watch(1)
   meet.tape.apply(meet)
-  const name = meet.tape.targetName()
-  const ok = frames > 40 && slow > 10 && slow < 20 && fast > 50 && fast < 70 && name !== 'You' && meet.cameraFocus !== null
+  const focus = meet.focusRunner
+  const self = runnerFrame(meet, focus)
+  const you = runnerFrame(meet, meet.player)
+  const aimed =
+    focus.name === 'Nia Cole' &&
+    focus.lane === 1 &&
+    focus.lane + 1 === 2 &&
+    meet.tape.targetName() === 'Nia Cole' &&
+    Math.abs(self.along) < 0.001 &&
+    Math.abs(self.lateral) < 0.001 &&
+    Math.abs(you.lateral) > 0.5
+  const ok = frames > 40 && slow > 10 && slow < 20 && fast > 50 && fast < 70 && aimed && posed.span > 0.7 && posed.blended
   return {
     name: 'replay',
     ok,
-    detail: `frames ${frames} slow ${slow.toFixed(1)} fast ${fast.toFixed(1)} watching ${name}`,
+    detail: `frames ${frames} slow ${slow.toFixed(1)} fast ${fast.toFixed(1)} swing ${posed.span.toFixed(2)} blend ${posed.blended} watching ${meet.tape.targetName()} bib ${focus.lane + 1}`,
+  }
+}
+
+function limbSwing(meet: Meet) {
+  const thigh = () => meet.player.ragdoll.thighL.angle - meet.player.ragdoll.torso.angle
+  let min = 99
+  let max = -99
+  const from = Math.floor(meet.tape.length * 0.3)
+  const to = Math.floor(meet.tape.length * 0.85)
+  for (let frame = from; frame < to; frame += 2) {
+    meet.tape.scrub(frame)
+    meet.tape.apply(meet)
+    const rel = thigh()
+    if (rel < min) min = rel
+    if (rel > max) max = rel
+  }
+  let blended = false
+  for (let frame = from; frame < to - 1; frame++) {
+    meet.tape.scrub(frame)
+    meet.tape.apply(meet)
+    const a = thigh()
+    meet.tape.scrub(frame + 1)
+    meet.tape.apply(meet)
+    const b = thigh()
+    const gap = b - a
+    if (Math.abs(gap) < 0.08) continue
+    meet.tape.cursor = frame + 0.5
+    meet.tape.apply(meet)
+    blended = Math.abs(thigh() - (a + gap * 0.5)) < 0.05
+    break
+  }
+  return { span: max - min, blended }
+}
+
+async function runReplayExit(): Promise<Run> {
+  const routes: ReplayExit[] = ['back', 'close', 'restart', 'escape', 'menu', 'newRace']
+  const hidden = routes.every((route) => {
+    const chrome = exitReplay(route)
+    return chrome.panel === false && chrome.playing === false
+  })
+  const back = exitReplay('back')
+  const escape = exitReplay('escape')
+  const restart = exitReplay('restart')
+  const menu = exitReplay('close')
+  const fresh = exitReplay('newRace')
+  const ok =
+    hidden &&
+    back.results &&
+    !back.raceHud &&
+    escape.results &&
+    !escape.panel &&
+    restart.raceHud &&
+    !restart.results &&
+    !restart.panel &&
+    !menu.panel &&
+    !menu.results &&
+    !exitReplay('menu').panel &&
+    fresh.raceHud &&
+    !fresh.panel
+  return {
+    name: 'replay exits',
+    ok,
+    detail: `routes ${routes.length} panel hidden ${hidden} back results ${back.results} restart hud ${restart.raceHud}`,
+  }
+}
+
+async function runSplitSave(): Promise<Run> {
+  const kept = normalizeSave({ version: 2, marks: { sprint60: 7.2, sprint100: 11.2 }, cameraScale: 1.1, playerName: 'Ada' })
+  const untouched = kept.marks.sprint60 === 7.2 && kept.marks.sprint100 === 11.2 && kept.splits.sprint60 == null && kept.version === 2
+  kept.splits.sprint100 = [6.4]
+  kept.marks.sprint100 = 11.2
+  const again = normalizeSave(JSON.parse(JSON.stringify(kept)))
+  const ok =
+    untouched &&
+    again.version === 2 &&
+    again.marks.sprint60 === 7.2 &&
+    again.marks.sprint100 === 11.2 &&
+    again.splits.sprint100?.[0] === 6.4 &&
+    Math.abs(again.cameraScale - 1.1) < 0.001 &&
+    again.playerName === 'Ada'
+  return {
+    name: 'split save',
+    ok,
+    detail: `kept ${untouched} sixty ${again.marks.sprint60 ?? 'none'} split ${again.splits.sprint100?.[0] ?? 'none'} version ${again.version}`,
   }
 }
 

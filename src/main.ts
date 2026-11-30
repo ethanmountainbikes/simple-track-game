@@ -90,13 +90,30 @@ function frame(now: number) {
   if (commands.confirm) ui.activateFocus()
 
   if (ui.replaying) {
-    if (commands.back) ui.stopReplay()
-    else ui.replayInput(commands)
-    ui.tickReplay(dt)
-    draw(ctx, meet, window.innerWidth, window.innerHeight, Math.min(2, window.devicePixelRatio || 1))
-    ui.sync(meet)
-    requestAnimationFrame(frame)
-    return
+    let left = false
+    if (commands.restart) {
+      ui.endReplay('restart')
+      start(current)
+      left = true
+    } else if (commands.pause || commands.back) {
+      ui.endReplay(commands.pause ? 'escape' : 'back')
+      left = true
+    } else {
+      ui.replayInput(commands)
+    }
+    if (ui.replaying) {
+      ui.tickReplay(dt)
+      draw(ctx, meet, window.innerWidth, window.innerHeight, Math.min(2, window.devicePixelRatio || 1))
+      ui.sync(meet)
+      requestAnimationFrame(frame)
+      return
+    }
+    if (left) {
+      draw(ctx, meet, window.innerWidth, window.innerHeight, Math.min(2, window.devicePixelRatio || 1))
+      ui.sync(meet)
+      requestAnimationFrame(frame)
+      return
+    }
   }
 
   if (commands.pause && !ui.paused && meet.phase !== 'menu') {

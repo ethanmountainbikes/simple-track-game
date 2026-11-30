@@ -11,8 +11,9 @@ import {
 } from './bindings.ts'
 import { EVENTS, RACE_DAY, type EventId, type MenuId } from './events.ts'
 import { LOOKS, nextHair, resolveLook, type Hair } from './looks.ts'
-import type { Meet } from './meet.ts'
+import type { Meet, SplitMark } from './meet.ts'
 import type { Commands } from './input.ts'
+import { exitReplay, type ReplayExit } from './replay.ts'
 import { bestFor, cleanName, loadSave, pushBoard, writeSave, type Save } from './storage.ts'
 import { tune } from './tune.ts'
 
@@ -110,6 +111,7 @@ export class Ui {
     }
 
     this.syncRhythm(meet)
+    this.paintSplitReadout(meet)
     const form = document.querySelector('#form')
     if (form) form.textContent = meet.formLabel
 
@@ -209,6 +211,7 @@ export class Ui {
     const result = meet.result
     if (!result) return
     this.replayMeet = meet
+    const priorSplits = [...(this.save.splits[result.eventId] ?? [])]
     const title = document.querySelector('#result-title')
     const score = document.querySelector('#result-score')
     const detail = document.querySelector('#result-detail')
@@ -228,6 +231,7 @@ export class Ui {
       const better = previous == null || result.time < previous - 0.005
       if (better) {
         this.save.marks[result.eventId] = result.time
+        this.keepBestSplits(result.eventId, meet)
         writeSave(this.save)
         note = previous == null ? 'Personal best saved on this device.' : 'New personal best.'
       } else if (previous != null) {
@@ -248,6 +252,7 @@ export class Ui {
       const better = previous == null || result.distance > previous + 0.005
       if (better) {
         this.save.marks[result.eventId] = result.distance
+        this.keepBestSplits(result.eventId, meet)
         writeSave(this.save)
         note = previous == null ? 'Personal best saved on this device.' : 'New personal best.'
       } else if (previous != null) {
@@ -274,6 +279,7 @@ export class Ui {
     if (placed) note = [note, `Leaderboard ${this.placeWord(placed.rank)}.`].filter(Boolean).join(' ')
     if (score) score.textContent = headline
     if (detail) detail.textContent = note
+    this.paintResultSplits(meet, priorSplits)
     this.boardEvent = result.eventId
     this.renderResultBoard()
     this.renderRecords()
@@ -387,6 +393,7 @@ export class Ui {
   }
 
   private choose(id: MenuId) {
+    if (this.replaying) this.endReplay('newRace')
     if (id === 'raceDay') {
       this.series = [...RACE_DAY]
       this.seriesIndex = 0
@@ -401,6 +408,7 @@ export class Ui {
   }
 
   private onAgain() {
+    if (this.replaying) this.endReplay('newRace')
     this.hideCards()
     if (this.series) {
       const last = this.seriesIndex >= this.series.length - 1
@@ -444,7 +452,7 @@ export class Ui {
     })
     document.querySelector('#again')?.addEventListener('click', () => this.onAgain())
     document.querySelector('#watch-replay')?.addEventListener('click', () => this.startReplay(this.replayMeet))
-    document.querySelector('#replay-exit')?.addEventListener('click', () => this.stopReplay())
+    document.querySelector('#replay-exit')?.addEventListener('click', () => this.endReplay('back'))
     document.querySelector('#replay-pause')?.addEventListener('click', () => this.toggleReplayPause())
     document.querySelector('#replay-restart')?.addEventListener('click', () => this.restartReplay())
     document.querySelector('#replay-prev')?.addEventListener('click', () => this.stepReplayTarget(-1))
@@ -456,11 +464,16 @@ export class Ui {
       this.scrubReplay(Number((event.target as HTMLInputElement).value))
     })
     document.querySelector('#meet')?.addEventListener('click', () => {
+      if (this.replaying) this.endReplay('menu')
       this.series = null
       this.handlers.menu()
     })
-    document.querySelector('#exit')?.addEventListener('click', () => this.handlers.menu())
+    document.querySelector('#exit')?.addEventListener('click', () => {
+      if (this.replaying) this.endReplay('close')
+      this.handlers.menu()
+    })
     document.querySelector('#restart')?.addEventListener('click', () => {
+      if (this.replaying) this.endReplay('restart')
       this.hideCards()
       this.handlers.again()
     })
@@ -675,24 +688,33 @@ export class Ui {
     this.syncReplay(meet)
   }
 
-  stopReplay() {
+  endReplay(route: ReplayExit) {
+    const next = exitReplay(route)
     const meet = this.replayMeet
-    this.replaying = false
+    this.replaying = next.playing
     if (meet) {
       meet.cameraFocus = null
-      meet.tape.scrub(Math.max(0, meet.tape.length - 1))
-      meet.tape.apply(meet)
-      meet.cameraFocus = null
+      if (next.results) {
+        meet.tape.scrub(Math.max(0, meet.tape.length - 1))
+        meet.tape.apply(meet)
+        meet.cameraFocus = null
+      }
     }
     const bar = document.querySelector<HTMLElement>('#replay-bar')
-    if (bar) bar.hidden = true
+    if (bar) bar.hidden = !next.panel
     const results = document.querySelector<HTMLElement>('#results')
-    if (results) results.hidden = false
+    if (results) results.hidden = !next.results
+    const hud = document.querySelector<HTMLElement>('#hud')
+    if (hud) hud.hidden = !next.raceHud
+    for (const id of ['#arrow-left', '#arrow-right', '#jump', '#lean']) {
+      const node = document.querySelector<HTMLElement>(id)
+      if (node && !next.raceHud) node.hidden = true
+    }
   }
 
   replayInput(commands: Commands) {
     const meet = this.replayMeet
-    if (!meet) return
+    if (!this.replaying || !meet) return
     if (commands.replayPrev) meet.tape.watch(meet.tape.target - 1)
     if (commands.replayNext) meet.tape.watch(meet.tape.target + 1)
     if (commands.replaySpeed) this.cycleReplaySpeed()
@@ -700,7 +722,7 @@ export class Ui {
 
   tickReplay(dt: number) {
     const meet = this.replayMeet
-    if (!meet) return
+    if (!this.replaying || !meet) return
     if (!meet.tape.paused) meet.tape.advance(dt * 60)
     meet.tape.apply(meet)
     this.syncReplay(meet)
@@ -753,6 +775,7 @@ export class Ui {
   }
 
   private syncReplay(meet: Meet) {
+    if (!this.replaying) return
     const bar = document.querySelector<HTMLElement>('#replay-bar')
     if (bar) bar.hidden = false
     const results = document.querySelector<HTMLElement>('#results')
@@ -779,6 +802,50 @@ export class Ui {
     if (pause) pause.textContent = meet.tape.paused ? 'Play' : 'Pause'
     const top = document.querySelector<HTMLElement>('#top')
     if (top) top.hidden = false
+  }
+
+  private keepBestSplits(id: EventId, meet: Meet) {
+    if (!meet.splits.length) return
+    this.save.splits[id] = meet.splits.map((split) => split.value)
+  }
+
+  private splitText(split: SplitMark, previous: number | undefined) {
+    const main = split.unit === 'mps' ? `${split.value.toFixed(2)} m/s` : `${split.value.toFixed(2)} s`
+    if (previous == null || !Number.isFinite(previous)) return `${split.label}  ${main}`
+    const delta = split.value - previous
+    if (Math.abs(delta) < 0.005) return `${split.label}  ${main}  0.00`
+    const sign = delta > 0 ? '+' : '−'
+    return `${split.label}  ${main}  ${sign}${Math.abs(delta).toFixed(2)}`
+  }
+
+  private paintSplitReadout(meet: Meet) {
+    const node = document.querySelector<HTMLElement>('#split-readout')
+    if (!node) return
+    const previous = this.save.splits[meet.event.id] ?? []
+    node.replaceChildren()
+    meet.splits.forEach((split, index) => {
+      if (index > 0) node.append(document.createTextNode(' · '))
+      const piece = document.createElement('span')
+      piece.textContent = this.splitText(split, previous[index])
+      node.append(piece)
+    })
+    node.hidden = meet.splits.length === 0
+  }
+
+  private paintResultSplits(meet: Meet, previous: number[]) {
+    const list = document.querySelector<HTMLElement>('#result-splits')
+    if (!list) return
+    list.replaceChildren()
+    if (!meet.splits.length) {
+      list.hidden = true
+      return
+    }
+    list.hidden = false
+    for (const [index, split] of meet.splits.entries()) {
+      const item = document.createElement('li')
+      item.textContent = this.splitText(split, previous[index])
+      list.append(item)
+    }
   }
 
   private setPlayerName(value: string) {

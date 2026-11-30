@@ -25,6 +25,8 @@ export type Save = {
   playerName: string
   /** Every valid finish on this device, best first. Missing on older saves. */
   board: Partial<Record<EventId, BoardEntry[]>>
+  /** Splits from the personal-best race. Missing on older saves, which keep their marks. */
+  splits: Partial<Record<EventId, number[]>>
 }
 
 const KEY = 'simple-track-game'
@@ -43,6 +45,7 @@ function empty(): Save {
     seenCoach: false,
     playerName: 'Runner',
     board: {},
+    splits: {},
   }
 }
 
@@ -73,6 +76,7 @@ export function normalizeSave(parsed: Partial<Save> | null | undefined): Save {
     seenCoach: parsed.seenCoach === true,
     playerName: cleanName(parsed.playerName),
     board: current ? readBoard(parsed.board) : {},
+    splits: current ? readSplits(parsed.splits) : {},
   }
 }
 
@@ -121,6 +125,17 @@ function readBoard(value: unknown): Save['board'] {
     if (entries.length) board[id as EventId] = entries
   }
   return board
+}
+
+function readSplits(value: unknown): Save['splits'] {
+  const splits: Save['splits'] = {}
+  if (!value || typeof value !== 'object') return splits
+  for (const [id, list] of Object.entries(value)) {
+    if (!Array.isArray(list)) continue
+    const nums = list.filter((item): item is number => typeof item === 'number' && Number.isFinite(item))
+    if (nums.length) splits[id as EventId] = nums
+  }
+  return splits
 }
 
 function mergeBindings(value: Bindings | undefined): Bindings {
