@@ -37,7 +37,7 @@ export const EVENTS: readonly EventInfo[] = [
   {
     id: 'sprint60',
     name: '60m',
-    blurb: 'A short straight. Slow first steps.',
+    blurb: 'A short straight from the blocks.',
     distance: 60,
     falseStart: true,
     kind: 'time',
@@ -89,7 +89,7 @@ export const EVENTS: readonly EventInfo[] = [
   {
     id: 'hurdles110',
     name: '110mH',
-    blurb: 'Break rhythm to jump, then land back on beat.',
+    blurb: 'Jump each hurdle, then get back in the gold band.',
     distance: 110,
     falseStart: true,
     kind: 'time',
@@ -102,7 +102,7 @@ export const EVENTS: readonly EventInfo[] = [
   {
     id: 'hurdles400',
     name: '400mH',
-    blurb: 'Hurdles around the lap. Pace the bends.',
+    blurb: 'Hurdles around the lap. Jump, then hold the gold band.',
     distance: 400,
     falseStart: true,
     kind: 'time',
@@ -115,7 +115,7 @@ export const EVENTS: readonly EventInfo[] = [
   {
     id: 'longJump',
     name: 'Long Jump',
-    blurb: 'Even approach, then lean and jump at the board.',
+    blurb: 'Build speed on the runway, then jump at the board.',
     distance: 34,
     falseStart: false,
     kind: 'distance',

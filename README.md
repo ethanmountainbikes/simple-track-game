@@ -28,7 +28,7 @@ The built site is the `dist/` folder. Any static file server can host it. Pushes
 
 ## How to play
 
-Alternate the feet. The pace bar follows your step rate. The gold band is a full sprint, about five steps a second. Under the band you are slower. Over it you lose balance. There is no beat to hit. Sprinters start in blocks. Energy only drops while you are moving. Older personal bests were cleared for this update; camera, controls, and kit stay.
+Alternate the feet. The pace bar follows your step rate. The gold band is a full sprint, about five steps a second. Under the band you are slower. Over it you lose balance. Sprinters start in blocks. Energy only drops while you are moving. Older personal bests were cleared for this update; camera, controls, and kit stay.
 
 - `←` and `→` are the two feet. The L and R buttons and the two halves of the screen do the same thing.
 - `A` and `D` also stride. A gamepad uses the shoulder buttons. Rebind them in Settings.
