@@ -3,8 +3,8 @@ import type { EventId } from '../src/game/events.ts'
 import type { Intent, Side } from '../src/game/input.ts'
 import { Meet } from '../src/game/meet.ts'
 import { normalizeSave } from '../src/game/storage.ts'
-import { pose, stagger } from '../src/game/track.ts'
-import { drawsCrowd } from '../src/game/view3d.ts'
+import { pose, stagger, type TrackShape } from '../src/game/track.ts'
+import { cameraYaw, drawsCrowd } from '../src/game/view3d.ts'
 
 function intent(partial: Partial<Intent> = {}): Intent {
   return { stride: null, jump: false, lean: false, holdLeft: 0, holdRight: 0, ...partial }
@@ -226,8 +226,18 @@ async function runOval(): Promise<Run> {
   const lap = pose('lap', 0, 100)
   const gap = stagger('lap', 3)
   const later = pose('lap', 0, 250)
+  const yawOk =
+    sameAngle(cameraYaw('straight', 20), pose('straight', 0, 20).heading) &&
+    yawDelta('half', 8, 55) > 0.7 &&
+    yawDelta('lap', 0, 40) > 0.7 &&
+    yawDelta('lap', 40, 160) > 0.7 &&
+    yawDelta('lap', 160, 250) > 0.7 &&
+    yawDelta('straight', 10, 70) < 0.08 &&
+    headingFollowsTravel('half') &&
+    headingFollowsTravel('lap')
   const ok =
     !drawsCrowd &&
+    yawOk &&
     Math.abs(home.heading) < 0.2 &&
     Math.abs(bend.heading) > 0.45 &&
     Math.abs(lap.heading - later.heading) > 0.8 &&
@@ -235,8 +245,39 @@ async function runOval(): Promise<Run> {
   return {
     name: 'oval path',
     ok,
-    detail: `crowd ${drawsCrowd} straight ${home.heading.toFixed(2)} bend ${bend.heading.toFixed(2)} lap ${lap.heading.toFixed(2)} later ${later.heading.toFixed(2)} stagger ${gap.toFixed(1)}`,
+    detail: `crowd ${drawsCrowd} yaw ${yawOk} straight ${home.heading.toFixed(2)} bend ${bend.heading.toFixed(2)} lap ${lap.heading.toFixed(2)} later ${later.heading.toFixed(2)}`,
   }
+}
+
+function headingFollowsTravel(shape: TrackShape) {
+  const end = shape === 'half' ? 200 : 400
+  let prev = pose(shape, 0, 0)
+  for (let traveled = 4; traveled <= end; traveled += 4) {
+    const next = pose(shape, 0, traveled)
+    const dx = next.x - prev.x
+    const dy = next.y - prev.y
+    const step = Math.hypot(dx, dy)
+    const forward = dx * Math.cos(prev.heading) + dy * Math.sin(prev.heading)
+    if (step > 6 || forward < step * 0.8) return false
+    if (angleGap(cameraYaw(shape, traveled), next.heading) > 0.02) return false
+    prev = next
+  }
+  return true
+}
+
+function yawDelta(shape: TrackShape, a: number, b: number) {
+  return angleGap(cameraYaw(shape, a), cameraYaw(shape, b))
+}
+
+function sameAngle(a: number, b: number) {
+  return angleGap(a, b) < 0.02
+}
+
+function angleGap(a: number, b: number) {
+  let d = a - b
+  while (d > Math.PI) d -= Math.PI * 2
+  while (d < -Math.PI) d += Math.PI * 2
+  return Math.abs(d)
 }
 
 async function runSettings(): Promise<Run> {

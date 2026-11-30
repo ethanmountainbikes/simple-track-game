@@ -1,7 +1,7 @@
 import type { Body } from 'matter-js'
 import type { Look } from './looks.ts'
 import { m, pxToM } from './math.ts'
-import { pose, toLocal } from './track.ts'
+import { LANE_WIDTH } from './track.ts'
 import type { Meet } from './meet.ts'
 import type { Runner } from './runner.ts'
 import { limb } from './tune.ts'
@@ -28,9 +28,10 @@ export function draw(ctx: CanvasRenderingContext2D, meet: Meet, cssW: number, cs
 function drawHurdles(ctx: CanvasRenderingContext2D, view: View, meet: Meet) {
   for (const runner of meet.painters) {
     for (const hurdle of runner.hurdles) {
-      const traveled = meet.traveled + pxToM(hurdle.x - meet.player.x)
-      const base = view.projectPose(pose(meet.event.shape, runner.lane, traveled), 0)
-      const top = view.projectPose(pose(meet.event.shape, runner.lane, traveled), hurdle.height * (hurdle.fallen ? 0.25 : 1))
+      const along = pxToM(hurdle.x - meet.player.x)
+      const lat = runner.lane * LANE_WIDTH
+      const base = view.projectLocal(along, lat, 0)
+      const top = view.projectLocal(along, lat, hurdle.height * (hurdle.fallen ? 0.25 : 1))
       if (!base || !top) continue
       ctx.strokeStyle = '#f4f1ea'
       ctx.lineWidth = Math.max(2, base.s * 0.08)
@@ -52,11 +53,8 @@ function drawHurdles(ctx: CanvasRenderingContext2D, view: View, meet: Meet) {
 
 function drawRunner(ctx: CanvasRenderingContext2D, runner: Runner, meet: Meet, view: View) {
   const along = pxToM(runner.x - meet.player.x)
-  const here = pose(meet.event.shape, 0, meet.traveled)
-  const mine = pose(meet.event.shape, runner.lane, meet.traveled + along)
-  const local = toLocal(here, mine)
   const height = pxToM(runner.groundY - runner.ragdoll.torso.position.y)
-  const anchor = view.projectLocal(local.forward, local.lateral, height)
+  const anchor = view.projectLocal(along, runner.lane * LANE_WIDTH, height)
   if (!anchor) return
   const s = anchor.s / 90
   ctx.save()
@@ -86,11 +84,19 @@ function drawLeg(ctx: CanvasRenderingContext2D, thigh: Body, shin: Body, look: L
   ctx.save()
   ctx.translate(thigh.position.x, thigh.position.y)
   ctx.rotate(thigh.angle)
-  roundRect(ctx, -tw / 2, -th / 2, tw, th * 0.5, 7)
-  ctx.fillStyle = near ? look.shorts : shade(look.shorts, -18)
+  const shorts = ctx.createLinearGradient(-tw, 0, tw, 0)
+  shorts.addColorStop(0, shade(look.shorts, 36))
+  shorts.addColorStop(0.55, near ? look.shorts : shade(look.shorts, -18))
+  shorts.addColorStop(1, shade(look.shorts, -28))
+  roundRect(ctx, -tw / 2, -th / 2, tw, th * 0.5, tw * 0.45)
+  ctx.fillStyle = shorts
   ctx.fill()
-  roundRect(ctx, -tw / 2, -th * 0.02, tw * 0.86, th * 0.52, 8)
-  ctx.fillStyle = near ? look.skin : shade(look.skin, -12)
+  const skin = ctx.createLinearGradient(-tw, 0, tw, 0)
+  skin.addColorStop(0, shade(look.skin, 30))
+  skin.addColorStop(0.5, near ? look.skin : shade(look.skin, -12))
+  skin.addColorStop(1, shade(look.skin, -32))
+  roundRect(ctx, -tw / 2, -th * 0.02, tw * 0.86, th * 0.52, tw * 0.4)
+  ctx.fillStyle = skin
   ctx.fill()
   ctx.restore()
 
@@ -99,8 +105,12 @@ function drawLeg(ctx: CanvasRenderingContext2D, thigh: Body, shin: Body, look: L
   ctx.save()
   ctx.translate(shin.position.x, shin.position.y)
   ctx.rotate(shin.angle)
-  roundRect(ctx, -sw / 2, -sh / 2, sw, sh, 7)
-  ctx.fillStyle = near ? look.skin : shade(look.skin, -14)
+  const shinShade = ctx.createLinearGradient(-sw, 0, sw, 0)
+  shinShade.addColorStop(0, shade(look.skin, 28))
+  shinShade.addColorStop(0.5, near ? look.skin : shade(look.skin, -14))
+  shinShade.addColorStop(1, shade(look.skin, -36))
+  roundRect(ctx, -sw / 2, -sh / 2, sw, sh, sw * 0.7)
+  ctx.fillStyle = shinShade
   ctx.fill()
   ctx.strokeStyle = look.skinLine
   ctx.lineWidth = 1
@@ -121,8 +131,12 @@ function drawArm(ctx: CanvasRenderingContext2D, arm: Body, look: Look) {
   ctx.save()
   ctx.translate(arm.position.x, arm.position.y)
   ctx.rotate(arm.angle)
+  const armShade = ctx.createLinearGradient(-w, 0, w, 0)
+  armShade.addColorStop(0, shade(look.skin, 32))
+  armShade.addColorStop(0.45, look.skin)
+  armShade.addColorStop(1, shade(look.skin, -34))
   roundRect(ctx, -w / 2, -h / 2, w, h, w / 2)
-  ctx.fillStyle = look.skin
+  ctx.fillStyle = armShade
   ctx.fill()
   ctx.fillStyle = look.trim
   ctx.fillRect(-w / 2, -h * 0.08, w, m(0.035))

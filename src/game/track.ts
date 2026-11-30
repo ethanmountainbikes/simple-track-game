@@ -99,8 +99,9 @@ export function pointBeforeFinish(lane: number, metersBeforeFinish: number): Tra
   }
   back -= bend
   if (back <= STRAIGHT) {
+    // Parallel to the home straight, from the near bend (x = 0) to the far bend (x = STRAIGHT).
     return {
-      x: -back,
+      x: back,
       y: lane * LANE_WIDTH + 2 * radius,
       heading: Math.PI,
     }
@@ -110,7 +111,7 @@ export function pointBeforeFinish(lane: number, metersBeforeFinish: number): Tra
   return {
     x: STRAIGHT + Math.sin(angle) * radius,
     y: lane * LANE_WIDTH + radius + Math.cos(angle) * radius,
-    heading: Math.PI + angle,
+    heading: Math.PI - angle,
   }
 }
 
