@@ -366,6 +366,33 @@ canvas {
   text-shadow: 0 2px 0 rgba(20, 12, 8, 0.35);
 }
 
+.menu-name {
+  position: absolute;
+  top: 46px;
+  left: 18px;
+  z-index: 4;
+  pointer-events: auto;
+}
+
+#menu-name {
+  border: 0;
+  border-radius: 999px;
+  background: rgba(247, 244, 239, 0.94);
+  color: #1c2430;
+  font-weight: 800;
+  padding: 8px 14px;
+  box-shadow: 0 8px 18px rgba(16, 18, 24, 0.18);
+}
+
+#menu-name-input {
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font: inherit;
+  font-weight: 800;
+  min-width: 8rem;
+}
+
 .picker {
   position: absolute;
   left: 1vw;

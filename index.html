@@ -70,6 +70,10 @@
       <div id="overlay">
         <section id="menu" class="meet-menu">
           <p class="wordmark">Simple Track Game</p>
+          <div class="menu-name">
+            <button id="menu-name" type="button">Runner</button>
+            <input id="menu-name-input" hidden maxlength="18" autocomplete="nickname" aria-label="Username" />
+          </div>
           <div class="picker">
             <button id="look-prev" type="button" aria-label="Previous kit">
               <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M42 12 L16 32 L42 52" /></svg>
@@ -117,6 +121,11 @@
         <section id="settings" class="card" hidden>
           <p class="eyebrow">Settings</p>
           <h2>Camera and controls</h2>
+          <label class="name-field">
+            <span>Username</span>
+            <input id="settings-name" maxlength="18" autocomplete="nickname" />
+          </label>
+          <p class="note">New results use this name. Older leaderboard rows stay as they were.</p>
           <label class="slider">
             <span>Camera distance</span>
             <input id="camera-range" type="range" min="0.62" max="1.85" step="0.01" value="1" />

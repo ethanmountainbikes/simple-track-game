@@ -47,6 +47,7 @@ export class Ui {
     this.bind()
     this.renderRecords()
     this.renderLook()
+    this.renderName()
     this.setMuted(this.save.muted)
     this.renderSettings()
     this.setCamera(this.save.cameraScale, false)
@@ -133,6 +134,7 @@ export class Ui {
     this.showOnly('menu')
     this.renderRecords()
     this.renderLook()
+    this.renderName()
   }
 
   private clockText(meet: Meet) {
@@ -408,9 +410,19 @@ export class Ui {
     document.querySelector('#open-board')?.addEventListener('click', () => this.openBoard())
     document.querySelector('#board-close')?.addEventListener('click', () => this.showOnly('menu'))
     document.querySelector<HTMLInputElement>('#player-name')?.addEventListener('change', (event) => {
-      this.save.playerName = cleanName((event.target as HTMLInputElement).value)
-      writeSave(this.save)
-      this.renderBoard()
+      this.setPlayerName((event.target as HTMLInputElement).value)
+    })
+    document.querySelector<HTMLInputElement>('#settings-name')?.addEventListener('change', (event) => {
+      this.setPlayerName((event.target as HTMLInputElement).value)
+    })
+    document.querySelector('#menu-name')?.addEventListener('click', () => this.editMenuName())
+    document.querySelector<HTMLInputElement>('#menu-name-input')?.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
+      event.stopPropagation()
+    })
+    document.querySelector<HTMLInputElement>('#menu-name-input')?.addEventListener('blur', (event) => {
+      this.setPlayerName((event.target as HTMLInputElement).value)
+      this.renderName()
     })
     document.querySelector('#how-close')?.addEventListener('click', () => {
       this.save.seenHowTo = true
@@ -537,6 +549,7 @@ export class Ui {
   }
 
   private renderSettings() {
+    this.renderName()
     const list = document.querySelector('#binds')
     if (!list) return
     list.replaceChildren()
@@ -619,9 +632,38 @@ export class Ui {
     this.renderLook()
   }
 
+  private setPlayerName(value: string) {
+    this.save.playerName = cleanName(value)
+    writeSave(this.save)
+    this.renderName()
+  }
+
+  private renderName() {
+    const name = this.save.playerName
+    const menu = document.querySelector<HTMLElement>('#menu-name')
+    if (menu) menu.textContent = name
+    for (const id of ['#player-name', '#settings-name', '#menu-name-input']) {
+      const input = document.querySelector<HTMLInputElement>(id)
+      if (input) input.value = name
+    }
+    const editing = document.querySelector<HTMLInputElement>('#menu-name-input')
+    if (editing) editing.hidden = document.activeElement !== editing
+    if (menu) menu.hidden = document.activeElement === editing
+  }
+
+  private editMenuName() {
+    const button = document.querySelector<HTMLElement>('#menu-name')
+    const input = document.querySelector<HTMLInputElement>('#menu-name-input')
+    if (!button || !input) return
+    input.value = this.save.playerName
+    button.hidden = true
+    input.hidden = false
+    input.focus()
+    input.select()
+  }
+
   private openBoard() {
-    const input = document.querySelector<HTMLInputElement>('#player-name')
-    if (input) input.value = this.save.playerName
+    this.renderName()
     this.renderBoard()
     this.showOnly('board')
   }
