@@ -1,5 +1,5 @@
 import type { Meet } from './meet.ts'
-import { LANE_WIDTH, pose, toLocal, type TrackPose, type TrackShape } from './track.ts'
+import { LANE_WIDTH, LAP, pose, toLocal, type TrackPose, type TrackShape } from './track.ts'
 
 /** The stadium is empty. Spectators are not drawn. */
 export const drawsCrowd = false
@@ -17,6 +17,7 @@ export type View = {
   cssH: number
   bank: number
   projectLocal(along: number, lateral: number, height: number): Screen | null
+  projectWorld(x: number, y: number, height: number): Screen | null
 }
 
 const LANES = 8
@@ -58,25 +59,34 @@ export function createView(meet: Meet, cssW: number, cssH: number, dpr: number):
       const local = centerLocal(meet.event.shape, origin, traveled, along)
       return project(local.forward, local.lateral + lateral, height)
     },
+    projectWorld(x, y, height) {
+      const local = toLocal(origin, { x, y, heading: 0 })
+      return project(local.forward, local.lateral, height)
+    },
   }
 }
 
-export function drawStadium(ctx: CanvasRenderingContext2D, view: View, meet: Meet) {
-  const from = -8
-  const to = 22
-  const far = LANES * LANE_WIDTH
+type Quad = { pts: Screen[]; color: string; depth: number }
 
-  drawRibbon(ctx, view, from, to, far + 0.15, far + 1.7, '#6a2030', 0.01)
-  drawStands(ctx, view, from, to, far + 1.75)
-  drawFlags(ctx, view, meet, from, to, far + 1.75 + 4 * 1.15)
+export function drawStadium(ctx: CanvasRenderingContext2D, view: View, meet: Meet) {
+  const quads: Quad[] = []
+  const far = LANES * LANE_WIDTH
+  // Stands sit past the inside edge, then step farther back, so the bowl stays behind the track.
+  const stand0 = far + 3.4
+
+  pushStands(quads, view, stand0)
+  pushRibbon(quads, view, far + 0.2, far + 1.6, '#6a2030', 0.01)
   for (let lane = LANES - 1; lane >= 0; lane--) {
     const lat = lane * LANE_WIDTH
     const shade = lane % 2 === 0 ? '#17191e' : '#101216'
-    drawRibbon(ctx, view, from, to, lat - LANE_WIDTH * 0.5, lat + LANE_WIDTH * 0.5, shade, 0.02)
-    drawDashedLine(ctx, view, meet, from, to, lat - LANE_WIDTH * 0.5, '#f7f4ef', 0.09)
-    drawDashedLine(ctx, view, meet, from, to, lat + LANE_WIDTH * 0.5, '#f7f4ef', 0.09)
+    pushRibbon(quads, view, lat - LANE_WIDTH * 0.5, lat + LANE_WIDTH * 0.5, shade, 0.02)
+    pushDashes(quads, view, lat - LANE_WIDTH * 0.5, '#f4f1ea', 0.08)
+    pushDashes(quads, view, lat + LANE_WIDTH * 0.5, '#f4f1ea', 0.08)
   }
-  drawFlow(ctx, view, meet, from, to)
+  pushFlow(quads, view, -0.2, far - 0.15)
+  quads.sort((a, b) => b.depth - a.depth)
+  for (const quad of quads) fillQuad(ctx, quad.pts, quad.color)
+  pushFlags(ctx, view, stand0 + 4 * 1.35)
   drawLaneNumbers(ctx, view, meet)
   drawStartFinish(ctx, view, meet)
 }
@@ -85,74 +95,90 @@ function centerLocal(shape: TrackShape, origin: TrackPose, traveled: number, alo
   return toLocal(origin, pose(shape, 0, traveled + along))
 }
 
-function drawRibbon(
-  ctx: CanvasRenderingContext2D,
-  view: View,
-  from: number,
-  to: number,
-  lat0: number,
-  lat1: number,
-  color: string,
-  lift: number,
-) {
-  const step = 1
+/** A point on the full oval. Positive lateral is toward the infield. */
+function ovalPoint(distance: number, lateral: number) {
+  const here = pose('lap', 0, distance)
+  return {
+    x: here.x - Math.sin(here.heading) * lateral,
+    y: here.y + Math.cos(here.heading) * lateral,
+  }
+}
+
+function pushRibbon(quads: Quad[], view: View, lat0: number, lat1: number, color: string, lift: number, farOnly = false) {
+  const step = 2
   let prev0: Screen | null = null
   let prev1: Screen | null = null
-  for (let along = from; along <= to; along += step) {
-    const a = view.projectLocal(along, lat0, lift)
-    const b = view.projectLocal(along, lat1, lift)
-    if (prev0 && prev1 && a && b) fillQuad(ctx, [prev0, a, b, prev1], color)
+  for (let d = 0; d <= LAP; d += step) {
+    const p0 = ovalPoint(d, lat0)
+    const p1 = ovalPoint(d, lat1)
+    const a = view.projectWorld(p0.x, p0.y, lift)
+    const b = view.projectWorld(p1.x, p1.y, lift)
+    const pts = prev0 && prev1 && a && b ? [prev0, a, b, prev1] : null
+    if (pts && (farOnly ? standOk(pts) : quadOk(pts))) {
+      quads.push({ pts, color, depth: avgDepth(pts) })
+    }
     prev0 = a
     prev1 = b
   }
 }
 
-function drawLine(
-  ctx: CanvasRenderingContext2D,
-  view: View,
-  from: number,
-  to: number,
-  lat: number,
-  color: string,
-  width: number,
-) {
-  drawRibbon(ctx, view, from, to, lat - width, lat + width, color, 0.035)
-}
-
-function drawStands(ctx: CanvasRenderingContext2D, view: View, from: number, to: number, lat: number) {
-  const colors = ['#d9dde3', '#f3f5f7', '#e6eaee', '#f7f8fa', '#cfd4db']
-  for (let tier = 0; tier < 5; tier++) {
-    const rise = 0.72
-    const low = 0.2 + tier * rise
-    const high = low + rise
-    const back = lat + tier * 1.15
-    wall(ctx, view, from, to, back, low, high, colors[tier] ?? '#e8ebf0')
-    drawRibbon(ctx, view, from, to, back, back + 1.2, tier % 2 === 0 ? '#fbfcfd' : '#d5dae1', high)
+function pushDashes(quads: Quad[], view: View, lat: number, color: string, width: number) {
+  const period = 2.6
+  const dash = 1.45
+  for (let d = 0; d < LAP; d += period) {
+    const a = ovalPoint(d, lat - width)
+    const b = ovalPoint(d + dash, lat - width)
+    const c = ovalPoint(d + dash, lat + width)
+    const e = ovalPoint(d, lat + width)
+    const pts = [a, b, c, e].map((p) => view.projectWorld(p.x, p.y, 0.04))
+    if (pts.some((p) => !p)) continue
+    const solid = pts as Screen[]
+    if (!quadOk(solid)) continue
+    quads.push({ pts: solid, color, depth: avgDepth(solid) })
   }
 }
 
-function wall(
-  ctx: CanvasRenderingContext2D,
-  view: View,
-  from: number,
-  to: number,
-  lat: number,
-  low: number,
-  high: number,
-  color: string,
-) {
+function pushFlow(quads: Quad[], view: View, lat0: number, lat1: number) {
+  for (let d = 0; d < LAP; d += 5) {
+    const pts = [ovalPoint(d, lat0), ovalPoint(d + 0.7, lat0), ovalPoint(d + 0.7, lat1), ovalPoint(d, lat1)].map((p) =>
+      view.projectWorld(p.x, p.y, 0.03),
+    )
+    if (pts.some((p) => !p)) continue
+    const solid = pts as Screen[]
+    if (!quadOk(solid)) continue
+    quads.push({ pts: solid, color: 'rgba(255,255,255,0.05)', depth: avgDepth(solid) })
+  }
+}
+
+function pushStands(quads: Quad[], view: View, lat: number) {
+  const colors = ['#d9dde3', '#f3f5f7', '#e6eaee', '#f7f8fa', '#cfd4db']
+  for (let tier = 0; tier < 5; tier++) {
+    const rise = 0.72
+    const low = 0.25 + tier * rise
+    const high = low + rise
+    const back = lat + tier * 1.35
+    pushWall(quads, view, back, low, high, colors[tier] ?? '#e8ebf0')
+    pushRibbon(quads, view, back, back + 1.5, tier % 2 === 0 ? '#fbfcfd' : '#d5dae1', high, true)
+  }
+}
+
+function pushWall(quads: Quad[], view: View, lat: number, low: number, high: number, color: string) {
+  const step = 3
   let prevLow: Screen | null = null
   let prevHigh: Screen | null = null
-  for (let along = from; along <= to; along += 1) {
-    const a = view.projectLocal(along, lat, low)
-    const b = view.projectLocal(along, lat, high)
-    if (prevLow && prevHigh && a && b) fillQuad(ctx, [prevLow, a, b, prevHigh], color)
+  for (let d = 0; d <= LAP; d += step) {
+    const here = ovalPoint(d, lat)
+    const a = view.projectWorld(here.x, here.y, low)
+    const b = view.projectWorld(here.x, here.y, high)
+    if (prevLow && prevHigh && a && b && standOk([prevLow, a, b, prevHigh])) {
+      quads.push({ pts: [prevLow, a, b, prevHigh], color, depth: avgDepth([prevLow, a, b, prevHigh]) })
+    }
     prevLow = a
     prevHigh = b
   }
 }
 
-function drawFlags(ctx: CanvasRenderingContext2D, view: View, meet: Meet, from: number, to: number, lat: number) {
+function pushFlags(ctx: CanvasRenderingContext2D, view: View, lat: number) {
   const colors: Array<[string, string]> = [
     ['#c3453a', '#f4f1ea'],
     ['#2a649e', '#f7f4ef'],
@@ -161,22 +187,20 @@ function drawFlags(ctx: CanvasRenderingContext2D, view: View, meet: Meet, from: 
     ['#5c46b0', '#f7f4ef'],
     ['#d6d3cc', '#2a3340'],
   ]
-  const first = Math.ceil((meet.traveled + from) / 7) * 7
-  for (let d = first; d < meet.traveled + to; d += 7) {
-    const along = d - meet.traveled
-    const i = Math.round(d / 7)
-    const foot = view.projectLocal(along, lat, 4.35)
-    const tip = view.projectLocal(along, lat, 5.55)
-    if (!foot || !tip || tip.s < 6) continue
+  for (let d = 0; d < LAP; d += 14) {
+    const here = ovalPoint(d, lat)
+    const foot = view.projectWorld(here.x, here.y, 4.6)
+    const tip = view.projectWorld(here.x, here.y, 5.8)
+    if (!foot || !tip || foot.depth < 12 || tip.s < 4) continue
     ctx.strokeStyle = '#b7bec6'
     ctx.lineWidth = Math.max(1.25, foot.s * 0.035)
     ctx.beginPath()
     ctx.moveTo(foot.x, foot.y)
     ctx.lineTo(tip.x, tip.y)
     ctx.stroke()
-    const pair = colors[i % colors.length] ?? colors[0]
-    const w = Math.max(8, tip.s * 0.42)
-    const h = Math.max(5, tip.s * 0.26)
+    const pair = colors[Math.round(d / 14) % colors.length] ?? colors[0]
+    const w = Math.max(7, tip.s * 0.42)
+    const h = Math.max(4, tip.s * 0.26)
     ctx.fillStyle = pair[0]
     ctx.fillRect(tip.x, tip.y - h, w, h)
     ctx.fillStyle = pair[1]
@@ -184,37 +208,20 @@ function drawFlags(ctx: CanvasRenderingContext2D, view: View, meet: Meet, from: 
   }
 }
 
-function drawDashedLine(
-  ctx: CanvasRenderingContext2D,
-  view: View,
-  meet: Meet,
-  from: number,
-  to: number,
-  lat: number,
-  color: string,
-  width: number,
-) {
-  const period = 2.6
-  const dash = 1.55
-  const start = meet.traveled + from
-  const end = meet.traveled + to
-  for (let d = Math.floor(start / period) * period; d < end; d += period) {
-    const a0 = Math.max(from, d - meet.traveled)
-    const a1 = Math.min(to, d + dash - meet.traveled)
-    if (a1 - a0 < 0.25) continue
-    drawLine(ctx, view, a0, a1, lat, color, width)
-  }
+function quadOk(pts: Screen[]) {
+  if (pts.some((p) => p.depth < 0.6 || p.depth > 220)) return false
+  const depths = pts.map((p) => p.depth)
+  return Math.max(...depths) - Math.min(...depths) < 40
 }
 
-/** World-fixed bands so the surface slides past the runner. */
-function drawFlow(ctx: CanvasRenderingContext2D, view: View, meet: Meet, from: number, to: number) {
-  const start = meet.traveled + from
-  const end = meet.traveled + to
-  const span = LANES * LANE_WIDTH
-  for (let d = Math.ceil(start / 5) * 5; d < end; d += 5) {
-    const along = d - meet.traveled
-    drawRibbon(ctx, view, along, along + 0.55, -0.2, span - 0.2, 'rgba(255,255,255,0.045)', 0.03)
-  }
+/** Drop stand pieces that swing around to the camera side of the track. */
+function standOk(pts: Screen[]) {
+  if (!quadOk(pts)) return false
+  return Math.min(...pts.map((p) => p.depth)) > 9
+}
+
+function avgDepth(pts: Screen[]) {
+  return pts.reduce((sum, p) => sum + p.depth, 0) / pts.length
 }
 
 function drawLaneNumbers(ctx: CanvasRenderingContext2D, view: View, meet: Meet) {
@@ -223,10 +230,9 @@ function drawLaneNumbers(ctx: CanvasRenderingContext2D, view: View, meet: Meet) 
   const marks = [8, 50, 100, 150, 200, 250, 300, 350]
   for (const mark of marks) {
     const along = mark - meet.traveled
-    if (along < -6 || along > 20) continue
     for (let lane = 0; lane < 4; lane++) {
       const p = view.projectLocal(along, lane * LANE_WIDTH, 0.04)
-      if (!p || p.s < 8) continue
+      if (!p || p.s < 10 || p.depth > 28 || p.x < -30 || p.x > view.cssW + 30) continue
       ctx.fillStyle = 'rgba(244, 241, 234, 0.9)'
       ctx.font = `800 ${Math.round(Math.min(64, Math.max(16, p.s * 0.9)))}px Trebuchet MS, sans-serif`
       ctx.fillText(String(lane + 1), p.x, p.y)
@@ -243,7 +249,7 @@ function drawStartFinish(ctx: CanvasRenderingContext2D, view: View, meet: Meet) 
 
 function paintBar(ctx: CanvasRenderingContext2D, view: View, meet: Meet, traveled: number, color: string) {
   const along = traveled - meet.traveled
-  if (along < -8 || along > 20) return
+  if (along < -30 || along > 80) return
   const a = view.projectLocal(along, -0.2, 0.03)
   const b = view.projectLocal(along, 4 * LANE_WIDTH, 0.03)
   if (!a || !b) return
