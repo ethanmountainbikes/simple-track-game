@@ -10,8 +10,8 @@
     />
     <title>Simple Track Game</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <script type="module" crossorigin src="./assets/index-dI1P5olK.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DLPxgmB6.css">
+    <script type="module" crossorigin src="./assets/index-CoA9kW--.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CXY3uzxm.css">
   </head>
   <body>
     <div id="app">
@@ -51,6 +51,21 @@
         </div>
       </footer>
 
+      <div id="replay-bar" hidden>
+        <p class="replay-tag">Replay</p>
+        <p id="replay-speed">1×</p>
+        <p id="replay-who">You</p>
+        <button id="replay-prev" type="button">Prev</button>
+        <button id="replay-next" type="button">Next</button>
+        <button class="replay-rate" type="button" data-rate="0.25">0.25×</button>
+        <button class="replay-rate" type="button" data-rate="0.5">0.5×</button>
+        <button class="replay-rate" type="button" data-rate="1">1×</button>
+        <button class="replay-rate" type="button" data-rate="2">2×</button>
+        <button id="replay-pause" type="button">Pause</button>
+        <button id="replay-restart" type="button">Restart</button>
+        <input id="replay-scrub" type="range" min="0" value="0" step="1" />
+        <button id="replay-exit" type="button">Back</button>
+      </div>
       <p id="coach" hidden>Hold the gold band. Too low is slow. Too high throws you off balance.</p>
       <p id="pad-cue" hidden>Controller connected</p>
 
@@ -106,6 +121,7 @@
           <h3>Lean and jump</h3>
           <p><kbd>↓</kbd> leans for the last metres, the hurdles, or the board. <kbd>↑</kbd> jumps the hurdles or the board. Land and keep alternating.</p>
           <p>A controller uses the shoulder buttons as the two feet. Settings can rebind keys and buttons. Pinch, or the camera slider, changes how far the view sits.</p>
+          <p>Relays stay in one lane. Hand the baton over with <kbd>E</kbd>, <kbd>↑</kbd>, or the right trigger, inside the yellow zone. Outside the zone is a DQ. After a race, Watch Replay plays it back.</p>
           <button id="how-close" type="button">Got it</button>
         </section>
 
@@ -162,6 +178,7 @@
           <ol id="result-board" class="board-list"></ol>
           <div class="row">
             <button id="again" type="button">Run again</button>
+            <button id="watch-replay" type="button" class="ghost">Watch replay</button>
             <button id="meet" type="button" class="ghost">All events</button>
           </div>
         </section>
