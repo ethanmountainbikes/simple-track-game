@@ -12,12 +12,14 @@ export type Intent = {
   stride: Side | null
   jump: boolean
   lean: boolean
+  /** Hand the baton to the next runner. */
+  pass: boolean
   /** How long that foot has been held, in seconds. 0 means it is up. */
   holdLeft: number
   holdRight: number
 }
 
-const EMPTY: Intent = { stride: null, jump: false, lean: false, holdLeft: 0, holdRight: 0 }
+const EMPTY: Intent = { stride: null, jump: false, lean: false, pass: false, holdLeft: 0, holdRight: 0 }
 
 export type Commands = {
   pause: boolean
@@ -27,6 +29,9 @@ export type Commands = {
   back: boolean
   menuUp: boolean
   menuDown: boolean
+  replayPrev: boolean
+  replayNext: boolean
+  replaySpeed: boolean
 }
 
 /**
@@ -41,6 +46,7 @@ export class Input {
   private freshButton: number | null = null
   private queue: Intent[] = []
   private jump = false
+  private pass = false
   private leanEdge = false
   private leanHeld = false
   private commands: Commands = emptyCommands()
@@ -168,10 +174,11 @@ export class Input {
 
   press(action: Action) {
     if (action === 'left' || action === 'right') {
-      this.queue.push({ stride: action, jump: false, lean: false, holdLeft: 0, holdRight: 0 })
+      this.queue.push({ stride: action, jump: false, lean: false, pass: false, holdLeft: 0, holdRight: 0 })
       if (action === 'left') this.leftDown = true
       else this.rightDown = true
     } else if (action === 'jump') this.jump = true
+    else if (action === 'pass') this.pass = true
     else if (action === 'lean') {
       this.leanEdge = true
       this.leanHeld = true
@@ -180,6 +187,9 @@ export class Input {
     else if (action === 'mute') this.commands.mute = true
     else if (action === 'confirm') this.commands.confirm = true
     else if (action === 'back') this.commands.back = true
+    else if (action === 'replayPrev') this.commands.replayPrev = true
+    else if (action === 'replayNext') this.commands.replayNext = true
+    else if (action === 'replaySpeed') this.commands.replaySpeed = true
     if (this.queue.length > 4) this.queue.splice(0, this.queue.length - 4)
   }
 
@@ -191,10 +201,14 @@ export class Input {
   }
 
   consume(): Intent {
-    const next = this.queue.shift() ?? { stride: null, jump: false, lean: false, holdLeft: 0, holdRight: 0 }
+    const next = this.queue.shift() ?? { stride: null, jump: false, lean: false, pass: false, holdLeft: 0, holdRight: 0 }
     if (this.jump) {
       next.jump = true
       this.jump = false
+    }
+    if (this.pass) {
+      next.pass = true
+      this.pass = false
     }
     if (this.leanEdge) {
       next.lean = true
@@ -209,6 +223,7 @@ export class Input {
   clear() {
     this.queue.length = 0
     this.jump = false
+    this.pass = false
     this.leanEdge = false
   }
 
@@ -265,11 +280,32 @@ export class Input {
 }
 
 function emptyCommands(): Commands {
-  return { pause: false, restart: false, mute: false, confirm: false, back: false, menuUp: false, menuDown: false }
+  return {
+    pause: false,
+    restart: false,
+    mute: false,
+    confirm: false,
+    back: false,
+    menuUp: false,
+    menuDown: false,
+    replayPrev: false,
+    replayNext: false,
+    replaySpeed: false,
+  }
 }
 
 function isGameAction(action: Action) {
-  return action === 'left' || action === 'right' || action === 'jump' || action === 'lean' || action === 'pause'
+  return (
+    action === 'left' ||
+    action === 'right' ||
+    action === 'jump' ||
+    action === 'lean' ||
+    action === 'pass' ||
+    action === 'pause' ||
+    action === 'replayPrev' ||
+    action === 'replayNext' ||
+    action === 'replaySpeed'
+  )
 }
 
 export { EMPTY }

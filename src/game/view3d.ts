@@ -23,7 +23,7 @@ export type View = {
 const LANES = 8
 
 export function createView(meet: Meet, cssW: number, cssH: number, dpr: number): View {
-  const traveled = meet.traveled
+  const traveled = meet.visualTraveled
   const origin = pose(meet.event.shape, 0, traveled)
   const ahead = pose(meet.event.shape, 0, traveled + 5)
   let turn = ahead.heading - origin.heading
@@ -230,7 +230,7 @@ function drawLaneNumbers(ctx: CanvasRenderingContext2D, view: View, meet: Meet) 
   ctx.textBaseline = 'middle'
   const marks = [8, 50, 100, 150, 200, 250, 300, 350]
   for (const mark of marks) {
-    const along = mark - meet.traveled
+    const along = mark - meet.visualTraveled
     for (let lane = 0; lane < 4; lane++) {
       const p = view.projectLocal(along, lane * LANE_WIDTH, 0.04)
       if (!p || p.s < 10 || p.depth > 28 || p.x < -30 || p.x > view.cssW + 30) continue
@@ -245,11 +245,11 @@ function drawStartFinish(ctx: CanvasRenderingContext2D, view: View, meet: Meet) 
   // Marks are painted in the runner's lane frame, so 0 is the start only when traveled is 0.
   // Use absolute distances by passing along = mark - traveled through projectLocal's centerline.
   paintBar(ctx, view, meet, 0, '#f7f4ef')
-  if (meet.event.kind === 'time') paintBar(ctx, view, meet, meet.event.distance, '#f2c14e')
+  if (meet.event.kind === 'time' && meet.event.distance <= LAP) paintBar(ctx, view, meet, meet.event.distance, '#f2c14e')
 }
 
 function paintBar(ctx: CanvasRenderingContext2D, view: View, meet: Meet, traveled: number, color: string) {
-  const along = traveled - meet.traveled
+  const along = traveled - meet.visualTraveled
   if (along < -30 || along > 80) return
   const a = view.projectLocal(along, -0.2, 0.03)
   const b = view.projectLocal(along, 4 * LANE_WIDTH, 0.03)

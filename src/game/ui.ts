@@ -12,6 +12,7 @@ import {
 import { EVENTS, RACE_DAY, type EventId, type MenuId } from './events.ts'
 import { LOOKS, nextHair, resolveLook, type Hair } from './looks.ts'
 import type { Meet } from './meet.ts'
+import type { Commands } from './input.ts'
 import { bestFor, cleanName, loadSave, pushBoard, writeSave, type Save } from './storage.ts'
 import { tune } from './tune.ts'
 
@@ -35,6 +36,7 @@ export class Ui {
   private seriesNotes: string[] = []
   private seriesScores: number[] = []
   paused = false
+  replaying = false
   private capture: { action: Action; kind: 'key' | 'pad' } | null = null
   private focusIndex = 0
   private boardEvent: EventId = 'sprint100'
@@ -60,6 +62,12 @@ export class Ui {
   }
 
   sync(meet: Meet) {
+    if (this.replaying) {
+      this.syncReplay(meet)
+      return
+    }
+    const bar = document.querySelector<HTMLElement>('#replay-bar')
+    if (bar) bar.hidden = true
     const racing = meet.phase !== 'menu' && meet.phase !== 'done'
     if (meet.phase !== 'menu' && meet.phase !== 'done') this.hideCards()
     const top = document.querySelector<HTMLElement>('#top')
@@ -200,6 +208,7 @@ export class Ui {
   private showResult(meet: Meet) {
     const result = meet.result
     if (!result) return
+    this.replayMeet = meet
     const title = document.querySelector('#result-title')
     const score = document.querySelector('#result-score')
     const detail = document.querySelector('#result-detail')
@@ -210,7 +219,10 @@ export class Ui {
 
     let headline = ''
     let note = ''
-    if (result.kind === 'time' && result.time != null) {
+    if (result.dq) {
+      headline = 'DQ'
+      note = 'The baton changed hands outside the zone.'
+    } else if (result.kind === 'time' && result.time != null) {
       headline = `${result.time.toFixed(2)} s`
       const previous = bestFor(this.save, result.eventId)
       const better = previous == null || result.time < previous - 0.005
@@ -257,7 +269,8 @@ export class Ui {
       again.textContent = 'Run again'
     }
 
-    const placed = this.recordFinish(result)
+    if (!result.dq && result.penalty > 0.05) note = [note, `Sloppy pass +${result.penalty.toFixed(2)} s.`].filter(Boolean).join(' ')
+    const placed = result.dq ? null : this.recordFinish(result)
     if (placed) note = [note, `Leaderboard ${this.placeWord(placed.rank)}.`].filter(Boolean).join(' ')
     if (score) score.textContent = headline
     if (detail) detail.textContent = note
@@ -430,6 +443,18 @@ export class Ui {
       this.showOnly('menu')
     })
     document.querySelector('#again')?.addEventListener('click', () => this.onAgain())
+    document.querySelector('#watch-replay')?.addEventListener('click', () => this.startReplay(this.replayMeet))
+    document.querySelector('#replay-exit')?.addEventListener('click', () => this.stopReplay())
+    document.querySelector('#replay-pause')?.addEventListener('click', () => this.toggleReplayPause())
+    document.querySelector('#replay-restart')?.addEventListener('click', () => this.restartReplay())
+    document.querySelector('#replay-prev')?.addEventListener('click', () => this.stepReplayTarget(-1))
+    document.querySelector('#replay-next')?.addEventListener('click', () => this.stepReplayTarget(1))
+    document.querySelectorAll<HTMLButtonElement>('.replay-rate').forEach((button) => {
+      button.addEventListener('click', () => this.setReplaySpeed(Number(button.dataset.rate)))
+    })
+    document.querySelector<HTMLInputElement>('#replay-scrub')?.addEventListener('input', (event) => {
+      this.scrubReplay(Number((event.target as HTMLInputElement).value))
+    })
     document.querySelector('#meet')?.addEventListener('click', () => {
       this.series = null
       this.handlers.menu()
@@ -630,6 +655,130 @@ export class Ui {
     writeSave(this.save)
     this.handlers.look(this.save.look, this.save.hair)
     this.renderLook()
+  }
+
+  private replayMeet: Meet | null = null
+
+  startReplay(meet: Meet | null) {
+    if (!meet || meet.tape.length < 2) return
+    this.replayMeet = meet
+    this.replaying = true
+    meet.tape.paused = false
+    meet.tape.speed = 1
+    meet.tape.scrub(0)
+    meet.tape.watch(0)
+    meet.tape.apply(meet)
+    const results = document.querySelector<HTMLElement>('#results')
+    if (results) results.hidden = true
+    const bar = document.querySelector<HTMLElement>('#replay-bar')
+    if (bar) bar.hidden = false
+    this.syncReplay(meet)
+  }
+
+  stopReplay() {
+    const meet = this.replayMeet
+    this.replaying = false
+    if (meet) {
+      meet.cameraFocus = null
+      meet.tape.scrub(Math.max(0, meet.tape.length - 1))
+      meet.tape.apply(meet)
+      meet.cameraFocus = null
+    }
+    const bar = document.querySelector<HTMLElement>('#replay-bar')
+    if (bar) bar.hidden = true
+    const results = document.querySelector<HTMLElement>('#results')
+    if (results) results.hidden = false
+  }
+
+  replayInput(commands: Commands) {
+    const meet = this.replayMeet
+    if (!meet) return
+    if (commands.replayPrev) meet.tape.watch(meet.tape.target - 1)
+    if (commands.replayNext) meet.tape.watch(meet.tape.target + 1)
+    if (commands.replaySpeed) this.cycleReplaySpeed()
+  }
+
+  tickReplay(dt: number) {
+    const meet = this.replayMeet
+    if (!meet) return
+    if (!meet.tape.paused) meet.tape.advance(dt * 60)
+    meet.tape.apply(meet)
+    this.syncReplay(meet)
+  }
+
+  private toggleReplayPause() {
+    const meet = this.replayMeet
+    if (!meet) return
+    meet.tape.paused = !meet.tape.paused
+    this.syncReplay(meet)
+  }
+
+  private restartReplay() {
+    const meet = this.replayMeet
+    if (!meet) return
+    meet.tape.restart()
+    meet.tape.apply(meet)
+    this.syncReplay(meet)
+  }
+
+  private stepReplayTarget(delta: number) {
+    const meet = this.replayMeet
+    if (!meet) return
+    meet.tape.watch(meet.tape.target + delta)
+    meet.tape.apply(meet)
+    this.syncReplay(meet)
+  }
+
+  private setReplaySpeed(speed: number) {
+    const meet = this.replayMeet
+    if (!meet || !Number.isFinite(speed)) return
+    meet.tape.speed = speed
+    this.syncReplay(meet)
+  }
+
+  private cycleReplaySpeed() {
+    const meet = this.replayMeet
+    if (!meet) return
+    const rates = [0.25, 0.5, 1, 2]
+    const index = rates.findIndex((rate) => Math.abs(rate - meet.tape.speed) < 0.01)
+    this.setReplaySpeed(rates[(index + 1) % rates.length] ?? 1)
+  }
+
+  private scrubReplay(index: number) {
+    const meet = this.replayMeet
+    if (!meet) return
+    meet.tape.scrub(index)
+    meet.tape.apply(meet)
+    this.syncReplay(meet)
+  }
+
+  private syncReplay(meet: Meet) {
+    const bar = document.querySelector<HTMLElement>('#replay-bar')
+    if (bar) bar.hidden = false
+    const results = document.querySelector<HTMLElement>('#results')
+    if (results) results.hidden = true
+    for (const id of ['#arrow-left', '#arrow-right', '#jump', '#lean', '#hud']) {
+      const node = document.querySelector<HTMLElement>(id)
+      if (node) node.hidden = true
+    }
+    const speed = document.querySelector('#replay-speed')
+    if (speed) speed.textContent = `${meet.tape.speed}×`
+    const who = document.querySelector('#replay-who')
+    if (who) who.textContent = meet.tape.targetName()
+    const scrub = document.querySelector<HTMLInputElement>('#replay-scrub')
+    if (scrub) {
+      scrub.max = String(Math.max(0, meet.tape.length - 1))
+      if (document.activeElement !== scrub) scrub.value = String(Math.floor(meet.tape.cursor))
+    }
+    const clock = document.querySelector('#clock')
+    if (clock) clock.textContent = `${meet.tape.time.toFixed(2)} s`
+    document.querySelectorAll<HTMLButtonElement>('.replay-rate').forEach((button) => {
+      button.classList.toggle('on', Math.abs(Number(button.dataset.rate) - meet.tape.speed) < 0.01)
+    })
+    const pause = document.querySelector('#replay-pause')
+    if (pause) pause.textContent = meet.tape.paused ? 'Play' : 'Pause'
+    const top = document.querySelector<HTMLElement>('#top')
+    if (top) top.hidden = false
   }
 
   private setPlayerName(value: string) {

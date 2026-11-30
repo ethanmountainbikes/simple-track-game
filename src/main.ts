@@ -89,6 +89,16 @@ function frame(now: number) {
   if (commands.menuUp) ui.moveFocus(-1)
   if (commands.confirm) ui.activateFocus()
 
+  if (ui.replaying) {
+    if (commands.back) ui.stopReplay()
+    else ui.replayInput(commands)
+    ui.tickReplay(dt)
+    draw(ctx, meet, window.innerWidth, window.innerHeight, Math.min(2, window.devicePixelRatio || 1))
+    ui.sync(meet)
+    requestAnimationFrame(frame)
+    return
+  }
+
   if (commands.pause && !ui.paused && meet.phase !== 'menu') {
     ui.togglePause()
   } else if (commands.back && ui.paused) {

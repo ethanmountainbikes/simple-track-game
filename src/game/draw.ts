@@ -16,6 +16,7 @@ export function draw(ctx: CanvasRenderingContext2D, meet: Meet, cssW: number, cs
   ctx.fillStyle = sky
   ctx.fillRect(0, 0, cssW, cssH)
   drawStadium(ctx, view, meet)
+  drawZones(ctx, view, meet)
   drawLongJump(ctx, view, meet)
   drawBlocks(ctx, view, meet)
   drawHurdles(ctx, view, meet)
@@ -24,6 +25,18 @@ export function draw(ctx: CanvasRenderingContext2D, meet: Meet, cssW: number, cs
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.fillStyle = `rgba(255, 250, 240, ${meet.flash * 0.45})`
     ctx.fillRect(0, 0, cssW, cssH)
+  }
+}
+
+function drawZones(ctx: CanvasRenderingContext2D, view: View, meet: Meet) {
+  const plan = meet.event.relay
+  if (!plan) return
+  for (let leg = 1; leg < plan.legs; leg++) {
+    const end = leg * plan.leg
+    const start = end - plan.zone
+    const along = (start % 400) - meet.visualTraveled
+    if (along > 45 || along + plan.zone < -25) continue
+    paintStrip(ctx, view, along, along + plan.zone, -0.35, 8 * LANE_WIDTH, 'rgba(242, 193, 78, 0.38)', 0.028)
   }
 }
 
@@ -172,6 +185,7 @@ function drawRunner(ctx: CanvasRenderingContext2D, runner: Runner, meet: Meet, v
   drawHead(ctx, ragdoll.head, look, runner.balance, runner.down)
   drawLeg(ctx, ragdoll.thighR, ragdoll.shinR, look, true)
   drawArm(ctx, ragdoll.armR, look)
+  if (runner.hasBaton) drawBaton(ctx, ragdoll.armR)
   ctx.restore()
   if (meet.phase === 'menu' || runner.lane === 0) return
   ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0)
@@ -179,6 +193,20 @@ function drawRunner(ctx: CanvasRenderingContext2D, runner: Runner, meet: Meet, v
   ctx.font = `700 ${Math.max(12, anchor.s * 0.28)}px Trebuchet MS, sans-serif`
   ctx.textAlign = 'center'
   ctx.fillText(runner.name, anchor.x, anchor.y - anchor.s * 1.05)
+}
+
+function drawBaton(ctx: CanvasRenderingContext2D, arm: Body) {
+  const len = m(limb.armH)
+  const handX = arm.position.x - Math.sin(arm.angle) * (len / 2)
+  const handY = arm.position.y + Math.cos(arm.angle) * (len / 2)
+  ctx.save()
+  ctx.translate(handX, handY)
+  ctx.rotate(arm.angle + 0.7)
+  ctx.fillStyle = '#e0b33a'
+  ctx.fillRect(m(-0.02), m(-0.16), m(0.045), m(0.28))
+  ctx.fillStyle = '#f4e2a0'
+  ctx.fillRect(m(-0.012), m(-0.16), m(0.012), m(0.28))
+  ctx.restore()
 }
 
 function drawLeg(ctx: CanvasRenderingContext2D, thigh: Body, shin: Body, look: Look, near: boolean) {

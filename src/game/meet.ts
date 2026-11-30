@@ -4,6 +4,8 @@ import { EMPTY, type Intent, type Side } from './input.ts'
 import { resolveLook, type Hair } from './looks.ts'
 import { clamp, m, pxToM } from './math.ts'
 import { Runner, type AiProfile, type Phase, type StepSignal } from './runner.ts'
+import { LAP } from './track.ts'
+import { ReplayTape } from './replay.ts'
 import { tune } from './tune.ts'
 
 export type { Phase } from './runner.ts'
@@ -22,6 +24,18 @@ export type MeetResult = {
   knocked: number
   cleared: number
   place: number | null
+  dq: boolean
+  penalty: number
+}
+
+type RelayTeam = {
+  lane: number
+  runners: Runner[]
+  leg: number
+  penalty: number
+  dq: boolean
+  anchor: number
+  ai: boolean
 }
 
 const FIELD: Array<{
@@ -63,8 +77,12 @@ export class Meet {
   viewW = 1280
   viewH = 720
   result: MeetResult | null = null
-  readonly player: Runner
+  player: Runner
   rivals: Runner[] = []
+  private relayTeams: RelayTeam[] = []
+  private playerTeam: RelayTeam | null = null
+  tape = new ReplayTape()
+  cameraFocus: Runner | null = null
   lookIndex = 0
   hair: Hair | null = null
 
@@ -161,8 +179,28 @@ export class Meet {
     return this.player.cadence
   }
 
+  get focusRunner(): Runner {
+    const pick = this.cameraFocus
+    if (!pick) return this.player
+    const team = this.relayTeams.find((item) => item.lane === pick.lane)
+    if (!team) return pick
+    return team.runners.find((runner) => runner.hasBaton) ?? team.runners[team.leg] ?? pick
+  }
+
   get traveled() {
-    return pxToM(this.player.x - this.originX)
+    const who = this.focusRunner
+    const team = this.relayTeams.find((item) => item.runners.includes(who))
+    if (team) return pxToM(who.x - team.anchor)
+    return pxToM(who.x - who.originX)
+  }
+
+  /** Position on the oval. A 4x400 wraps each lap so the camera stays on the track. */
+  get visualTraveled() {
+    if (this.event.shape === 'lap' && this.event.distance > LAP) {
+      const wrapped = this.traveled % LAP
+      return wrapped < 0 ? wrapped + LAP : wrapped
+    }
+    return this.traveled
   }
 
   get hurdles() {
@@ -175,6 +213,11 @@ export class Meet {
 
   /** Far lanes first, so the near runner paints on top. */
   get painters(): Runner[] {
+    if (this.relayTeams.length) {
+      return this.relayTeams
+        .flatMap((team) => team.runners)
+        .sort((a, b) => b.lane - a.lane || a.x - b.x)
+    }
     return [...this.rivals].sort((a, b) => b.lane - a.lane).concat(this.player)
   }
 
@@ -192,6 +235,8 @@ export class Meet {
     this.player.reset(this.event, this.originX, this.groundY)
 
     this.rivals = []
+    this.relayTeams = []
+    this.playerTeam = null
     if (this.event.rivals) {
       const gap = m(0.86)
       this.rivals = FIELD.map((profile, index) => {
@@ -214,6 +259,9 @@ export class Meet {
         return runner
       })
     }
+    if (this.event.relay) this.buildRelay()
+    this.cameraFocus = null
+    this.tape.begin(this.painters)
 
     this.finishX = this.originX + m(this.event.distance)
     this.boardX = this.originX + m(tune.runway)
@@ -303,7 +351,9 @@ export class Meet {
       rival.step(dt, rivalIntent, phase, this.raceTime)
       rival.takeSounds()
     }
+    this.relayFrame(intent)
     this.assignRanks()
+    if (this.phase !== 'menu' && this.phase !== 'done') this.tape.capture(this.raceTime)
 
     if (this.bannerKind === 'go') {
       this.goLeft -= dt
@@ -431,7 +481,7 @@ export class Meet {
         if (eta < 0.5 && eta > 0.26 + slop) jump = true
       }
     }
-    return { stride, jump, lean: false, holdLeft: 0, holdRight: 0 }
+    return { stride, jump, lean: false, pass: false, holdLeft: 0, holdRight: 0 }
   }
 
   private assignRanks() {
@@ -478,8 +528,166 @@ export class Meet {
       knocked: this.player.knocked,
       cleared: this.player.cleared,
       place,
+      dq: this.playerTeam?.dq ?? false,
+      penalty: this.playerTeam?.penalty ?? 0,
     }
+    if (this.result.kind === 'time') this.result.time = (this.result.time ?? 0) + (this.playerTeam?.penalty ?? 0)
     if (place) this.placeLabel = ordinal(place)
+  }
+
+  private buildRelay() {
+    const lead = this.player
+    this.playerTeam = this.makeTeam(lead, false)
+    this.relayTeams = [this.playerTeam]
+    this.rivals = this.rivals.map((runner) => {
+      const team = this.makeTeam(runner, true)
+      this.relayTeams.push(team)
+      return runner
+    })
+  }
+
+  private makeTeam(lead: Runner, ai: boolean): RelayTeam {
+    const plan = this.event.relay!
+    lead.leadOff = true
+    lead.hasBaton = true
+    const runners = [lead]
+    for (let leg = 1; leg < plan.legs; leg++) {
+      const runner = new Runner({
+        name: lead.name,
+        lane: lead.lane,
+        scale: lead.scale,
+        strength: lead.strength,
+        look: lead.look,
+        ai: lead.ai,
+      })
+      runner.leadOff = false
+      runner.reset(this.event, this.originX, lead.groundY)
+      runner.hasBaton = false
+      runners.push(runner)
+    }
+    const team: RelayTeam = {
+      lane: lead.lane,
+      runners,
+      leg: 0,
+      penalty: 0,
+      dq: false,
+      anchor: lead.originX,
+      ai,
+    }
+    this.parkWaiting(team)
+    return team
+  }
+
+  private relayFrame(intent: Intent) {
+    if (!this.event.relay || this.relayTeams.length === 0) return
+    if (this.phase === 'race') {
+      if ((intent.pass || intent.jump) && this.playerTeam) this.tryPass(this.playerTeam, true)
+      for (const team of this.relayTeams) {
+        if (team.ai) this.tryPass(team, false)
+        this.overrun(team)
+      }
+      this.markZone()
+    }
+    for (const team of this.relayTeams) this.parkWaiting(team)
+  }
+
+  private zoneSpot(team: RelayTeam): 'early' | 'good' | 'late' | null {
+    const plan = this.event.relay
+    if (!plan || team.leg >= plan.legs - 1) return null
+    const d = pxToM(team.runners[team.leg]!.x - team.anchor)
+    const end = (team.leg + 1) * plan.leg
+    const start = end - plan.zone
+    if (d < start || d > end) return null
+    const into = (d - start) / plan.zone
+    if (into < 0.25) return 'early'
+    if (into > 0.75) return 'late'
+    return 'good'
+  }
+
+  private tryPass(team: RelayTeam, manual: boolean) {
+    const plan = this.event.relay
+    if (!plan || team.dq || team.leg >= plan.legs - 1 || this.phase !== 'race') return
+    const spot = this.zoneSpot(team)
+    if (!manual) {
+      if (spot !== 'good') return
+    } else if (!spot) {
+      const d = pxToM(team.runners[team.leg]!.x - team.anchor)
+      const end = (team.leg + 1) * plan.leg
+      const start = end - plan.zone
+      const close = d >= start - 2 && d <= end + 2
+      if (!close) {
+        if (!team.ai) {
+          this.disqualify()
+          return
+        }
+        team.penalty += 0.45
+      } else {
+        team.penalty += 0.45
+      }
+    }
+    if (spot === 'early' || spot === 'late') team.penalty += 0.45
+    const prev = team.runners[team.leg]!
+    const next = team.runners[team.leg + 1]!
+    prev.hasBaton = false
+    next.freshLeg()
+    team.leg += 1
+    if (!team.ai) {
+      this.player = next
+      this.message = spot === 'good' ? 'Pass' : 'Sloppy pass'
+      this.bannerKind = spot === 'good' ? 'mark' : 'foul'
+      this.goLeft = 0.8
+    } else {
+      const idx = this.rivals.indexOf(prev)
+      if (idx >= 0) this.rivals[idx] = next
+    }
+  }
+
+  private overrun(team: RelayTeam) {
+    const plan = this.event.relay
+    if (!plan || team.dq || team.leg >= plan.legs - 1 || this.phase !== 'race') return
+    const d = pxToM(team.runners[team.leg]!.x - team.anchor)
+    const end = (team.leg + 1) * plan.leg
+    if (d <= end + 0.8) return
+    if (team.ai) {
+      this.tryPass(team, true)
+      return
+    }
+    this.disqualify()
+  }
+
+  private disqualify() {
+    if (!this.playerTeam || this.playerTeam.dq || this.phase === 'finishing' || this.phase === 'done') return
+    this.playerTeam.dq = true
+    this.phase = 'finishing'
+    this.message = 'DQ'
+    this.bannerKind = 'foul'
+    this.finishTime = this.raceTime
+    this.finishHold = 1.1
+  }
+
+  private markZone() {
+    if (!this.playerTeam || this.playerTeam.dq || this.goLeft > 0) return
+    if (this.message === 'Pass' || this.message === 'Sloppy pass' || this.message === 'DQ') return
+    const spot = this.zoneSpot(this.playerTeam)
+    if (spot) {
+      this.message = 'Zone'
+      this.bannerKind = 'mark'
+    } else if (this.message === 'Zone') {
+      this.message = ''
+      this.bannerKind = ''
+    }
+  }
+
+  private parkWaiting(team: RelayTeam) {
+    const plan = this.event.relay
+    if (!plan) return
+    const d = pxToM(team.runners[team.leg]!.x - team.anchor)
+    for (let i = team.leg + 1; i < team.runners.length; i++) {
+      const end = i * plan.leg
+      const start = end - plan.zone
+      const mark = i === team.leg + 1 ? Math.min(end - 1, Math.max(start, d + 1.6)) : start
+      team.runners[i]!.placeAt(team.anchor + m(mark))
+    }
   }
 
   private updateCamera() {

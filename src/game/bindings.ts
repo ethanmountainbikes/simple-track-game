@@ -1,4 +1,17 @@
-export type Action = 'left' | 'right' | 'jump' | 'lean' | 'pause' | 'restart' | 'confirm' | 'back' | 'mute'
+export type Action =
+  | 'left'
+  | 'right'
+  | 'jump'
+  | 'lean'
+  | 'pass'
+  | 'pause'
+  | 'restart'
+  | 'confirm'
+  | 'back'
+  | 'mute'
+  | 'replayPrev'
+  | 'replayNext'
+  | 'replaySpeed'
 
 export type PadControl =
   | { kind: 'button'; index: number; alt?: number }
@@ -14,11 +27,15 @@ export const ACTIONS: readonly Action[] = [
   'right',
   'jump',
   'lean',
+  'pass',
   'pause',
   'restart',
   'confirm',
   'back',
   'mute',
+  'replayPrev',
+  'replayNext',
+  'replaySpeed',
 ]
 
 export const ACTION_LABEL: Record<Action, string> = {
@@ -26,11 +43,15 @@ export const ACTION_LABEL: Record<Action, string> = {
   right: 'Right foot',
   jump: 'Jump',
   lean: 'Lean',
+  pass: 'Pass baton',
   pause: 'Pause',
   restart: 'Restart',
   confirm: 'Confirm',
   back: 'Back',
   mute: 'Mute',
+  replayPrev: 'Replay previous',
+  replayNext: 'Replay next',
+  replaySpeed: 'Replay speed',
 }
 
 /** Standard gamepad mapping: shoulders are the two feet, A jumps, B leans. */
@@ -40,22 +61,30 @@ export const DEFAULT_BINDINGS: Bindings = {
     right: 'ArrowRight',
     jump: 'ArrowUp',
     lean: 'ArrowDown',
+    pass: 'KeyE',
     pause: 'Escape',
     restart: 'KeyR',
     confirm: 'Enter',
     back: 'Backspace',
     mute: 'KeyM',
+    replayPrev: 'Comma',
+    replayNext: 'Period',
+    replaySpeed: 'KeyF',
   },
   pad: {
     left: { kind: 'button', index: 4, alt: 14 },
     right: { kind: 'button', index: 5, alt: 15 },
     jump: { kind: 'button', index: 0 },
     lean: { kind: 'button', index: 1 },
+    pass: { kind: 'button', index: 7 },
     pause: { kind: 'button', index: 9 },
     restart: { kind: 'button', index: 3 },
     confirm: { kind: 'button', index: 0 },
     back: { kind: 'button', index: 1 },
     mute: { kind: 'button', index: 2 },
+    replayPrev: { kind: 'button', index: 6 },
+    replayNext: { kind: 'button', index: 10 },
+    replaySpeed: { kind: 'button', index: 11 },
   },
 }
 

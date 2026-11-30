@@ -8,7 +8,7 @@ import { tune } from '../src/game/tune.ts'
 import { cameraYaw, drawsCrowd } from '../src/game/view3d.ts'
 
 function intent(partial: Partial<Intent> = {}): Intent {
-  return { stride: null, jump: false, lean: false, holdLeft: 0, holdRight: 0, ...partial }
+  return { stride: null, jump: false, lean: false, pass: false, holdLeft: 0, holdRight: 0, ...partial }
 }
 
 const STEP = 1 / 60
@@ -39,6 +39,10 @@ runs.push(await runStill())
 runs.push(await runBests())
 runs.push(await runBlocks())
 runs.push(await runBoard())
+runs.push(await runRelay('relay4x100', 80))
+runs.push(await runRelay('relay4x400', 220))
+runs.push(await runRelayDq())
+runs.push(await runReplay())
 
 let failed = 0
 for (const run of runs) {
@@ -466,6 +470,98 @@ async function runBoard(): Promise<Run> {
     name: 'leaderboard',
     ok,
     detail: `kept pb ${marksKept} sixty ${sixty.length} best ${sixty[0]?.mark.toFixed(1)} rank ${highlight} jump ${pit[0]?.mark.toFixed(1)}`,
+  }
+}
+
+async function runRelay(id: 'relay4x100' | 'relay4x400', limit: number): Promise<Run> {
+  const plan = id === 'relay4x100' ? { leg: 100, zone: 30 } : { leg: 400, zone: 20 }
+  const meet = new Meet()
+  meet.layout(1280, 720)
+  meet.start(id, { setDelay: 0.1 })
+  let side: Side = 'left'
+  let nextAt = 0.2
+  let handed = 0
+  let t = 0
+  while (t < limit && meet.phase !== 'done') {
+    let stride: Side | null = null
+    let pass = false
+    if (meet.phase === 'race' && meet.raceTime >= nextAt) {
+      stride = side
+      side = side === 'left' ? 'right' : 'left'
+      nextAt = meet.raceTime + 0.2
+    }
+    const end = (handed + 1) * plan.leg
+    const into = (meet.traveled - (end - plan.zone)) / plan.zone
+    if (meet.phase === 'race' && handed < 3 && into > 0.4 && into < 0.6) {
+      pass = true
+      handed += 1
+    }
+    meet.update(STEP, intent({ stride, pass }))
+    t += STEP
+  }
+  const time = meet.result?.time ?? null
+  const ok = meet.phase === 'done' && time !== null && time > 0 && !meet.result?.dq && handed === 3
+  return {
+    name: id,
+    ok,
+    detail: `phase ${meet.phase} time ${time?.toFixed(2) ?? '—'} dq ${meet.result?.dq} hands ${handed} penalty ${meet.result?.penalty ?? 0}`,
+  }
+}
+
+async function runRelayDq(): Promise<Run> {
+  const meet = new Meet()
+  meet.layout(1280, 720)
+  meet.start('relay4x100', { setDelay: 0.1 })
+  let t = 0
+  let passed = false
+  while (t < 8 && meet.phase !== 'done') {
+    const pass = meet.phase === 'race' && !passed
+    if (pass) passed = true
+    meet.update(STEP, intent({ stride: null, pass }))
+    t += STEP
+  }
+  const ok = passed && meet.result?.dq === true && (meet.phase === 'done' || meet.phase === 'finishing')
+  return {
+    name: 'relay dq',
+    ok,
+    detail: `phase ${meet.phase} dq ${meet.result?.dq} passed ${passed}`,
+  }
+}
+
+async function runReplay(): Promise<Run> {
+  const meet = new Meet()
+  meet.layout(1280, 720)
+  meet.start('sprint60', { setDelay: 0.05 })
+  let side: Side = 'left'
+  let nextAt = 0.15
+  let t = 0
+  while (t < 12 && meet.phase !== 'done') {
+    let stride: Side | null = null
+    if (meet.phase === 'race' && meet.raceTime >= nextAt) {
+      stride = side
+      side = side === 'left' ? 'right' : 'left'
+      nextAt = meet.raceTime + 0.2
+    }
+    meet.update(STEP, intent({ stride }))
+    t += STEP
+  }
+  const frames = meet.tape.length
+  meet.tape.speed = 0.25
+  meet.tape.scrub(0)
+  meet.tape.advance(60)
+  const slow = meet.tape.cursor
+  meet.tape.speed = 2
+  const mid = meet.tape.cursor
+  meet.tape.advance(30)
+  const fast = meet.tape.cursor - mid
+  meet.tape.watch(1)
+  meet.tape.apply(meet)
+  const name = meet.tape.targetName()
+  const ok = frames > 40 && slow > 10 && slow < 20 && fast > 50 && fast < 70 && name !== 'You' && meet.cameraFocus !== null
+  return {
+    name: 'replay',
+    ok,
+    detail: `frames ${frames} slow ${slow.toFixed(1)} fast ${fast.toFixed(1)} watching ${name}`,
   }
 }
 

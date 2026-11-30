@@ -6,6 +6,8 @@ export type EventId =
   | 'hurdles110'
   | 'hurdles400'
   | 'longJump'
+  | 'relay4x100'
+  | 'relay4x400'
 
 export type MenuId = EventId | 'raceDay'
 
@@ -31,6 +33,8 @@ export type EventInfo = {
   hurdles: HurdlePlan | null
   /** straight stays on the home straight. half and lap use the oval. */
   shape: 'straight' | 'half' | 'lap'
+  /** Four runners in one lane. The baton must change hands inside the zone. */
+  relay: { legs: number; leg: number; zone: number } | null
 }
 
 export const EVENTS: readonly EventInfo[] = [
@@ -46,6 +50,7 @@ export const EVENTS: readonly EventInfo[] = [
     rivals: true,
     hurdles: null,
     shape: 'straight',
+    relay: null,
   },
   {
     id: 'sprint100',
@@ -59,6 +64,7 @@ export const EVENTS: readonly EventInfo[] = [
     rivals: true,
     hurdles: null,
     shape: 'straight',
+    relay: null,
   },
   {
     id: 'sprint200',
@@ -72,6 +78,7 @@ export const EVENTS: readonly EventInfo[] = [
     rivals: true,
     hurdles: null,
     shape: 'half',
+    relay: null,
   },
   {
     id: 'sprint400',
@@ -85,6 +92,7 @@ export const EVENTS: readonly EventInfo[] = [
     rivals: true,
     hurdles: null,
     shape: 'lap',
+    relay: null,
   },
   {
     id: 'hurdles110',
@@ -98,6 +106,7 @@ export const EVENTS: readonly EventInfo[] = [
     rivals: true,
     hurdles: { count: 6, first: 15, gap: 16, height: 0.82 },
     shape: 'straight',
+    relay: null,
   },
   {
     id: 'hurdles400',
@@ -111,6 +120,7 @@ export const EVENTS: readonly EventInfo[] = [
     rivals: true,
     hurdles: { count: 10, first: 45, gap: 35, height: 0.76 },
     shape: 'lap',
+    relay: null,
   },
   {
     id: 'longJump',
@@ -124,6 +134,35 @@ export const EVENTS: readonly EventInfo[] = [
     rivals: false,
     hurdles: null,
     shape: 'straight',
+    relay: null,
+  },
+  {
+    id: 'relay4x100',
+    name: '4x100m',
+    blurb: 'Four legs in your lane. Pass the baton in the zone.',
+    distance: 400,
+    falseStart: true,
+    kind: 'time',
+    needsJump: false,
+    target: 70,
+    rivals: true,
+    hurdles: null,
+    shape: 'lap',
+    relay: { legs: 4, leg: 100, zone: 30 },
+  },
+  {
+    id: 'relay4x400',
+    name: '4x400m',
+    blurb: 'Four laps in your lane. Pass in the zone, then hold the gold band.',
+    distance: 1600,
+    falseStart: true,
+    kind: 'time',
+    needsJump: false,
+    target: 280,
+    rivals: true,
+    hurdles: null,
+    shape: 'lap',
+    relay: { legs: 4, leg: 400, zone: 20 },
   },
 ]
 

@@ -127,6 +127,9 @@ export class Runner {
   /** Steps per second. This is what the taps set, not a beat to hit. */
   cadence = 0
   groove = 0.2
+  /** Leg 1 of a relay crouches in the blocks. Later legs stand. */
+  leadOff = true
+  hasBaton = false
   sinceStep = 0
   speed = 0
   down = false
@@ -622,7 +625,28 @@ export class Runner {
   }
 
   private usesBlocks() {
-    return this.event?.kind === 'time'
+    return this.event?.kind === 'time' && this.leadOff
+  }
+
+  /** Park a waiting relay runner upright at a mark. */
+  placeAt(x: number) {
+    standRagdoll(this.ragdoll, x, this.groundY)
+    this.speed = 0
+  }
+
+  /** The next leg takes the baton with a full tank and no leftover cadence. */
+  freshLeg() {
+    this.energy = 1
+    this.cadence = 0
+    this.carried = 0
+    this.steps = 0
+    this.sinceStep = 0
+    this.down = false
+    this.balance = 1
+    this.leaning = 0
+    this.hasBaton = true
+    this.leadOff = false
+    this.finished = false
   }
 
   private inBlocks() {
